@@ -1,9 +1,11 @@
 {
-	"build": 39,
+	"build": 40,
 	"name": "The Extra Mile",
 	"notes": [
-		"Colorblind mode, redone: every colour has one big plain shape (red plus, green circle, blue triangle, purple bars, yellow square, orange star), drawn large on its packages, buildings, pickups and gates."
+		"Closing the game no longer costs a daily try. Leave mid-try and it waits for you: same board, same undos, and the clock only counts time you were playing.",
+		"Your daily streak survives a bad day. Play the daily at all and the streak is safe; solving it is what makes it grow. If you ran out of tries before this build, your streak is back.",
+		"Streak freezes: every Perfect badge earns one (up to 3). Miss a day and one saves your streak by itself. The snowflake on the daily's screen counts them."
 	],
-	"ready_at": 1796623584,
+	"ready_at": 1796650395,
 	"version": "0.7b"
 }
