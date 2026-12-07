@@ -85,7 +85,7 @@ func _ready() -> void:
 		_play.fg = Palette.TEXT
 	elif not done:
 		# Tries left today, on the button.
-		_play.badge = "%d left" % Daily.tries_left(r)
+		_play.badge = "%d left" % Daily.tries_open(r)
 	if not Daily.out_of_tries(r):
 		_play.icon_name = "play"
 	_play.size = Vector2(620, 170)
@@ -283,11 +283,17 @@ func _draw() -> void:
 		var col := Color(Palette.TEXT, 0.1)
 		if rec.get("done", false):
 			col = Palette.GOOD if not Daily.late(rec) else Color(Palette.GOOD, 0.45)     # (paler: won late, from the archive)
+		elif rec.get("frozen", false):
+			col = Daily.ICE                 # (missed, and a streak freeze covered it)
+		elif Progress.daily_played(day):
+			col = Color(Palette.ACCENT, 0.45)     # (played, not solved: the streak rode through)
 		DrawUtil.rrect(self, Rect2(x - 46, dy - 46, 92, 92), col, 26)
 		if day == _day:
 			draw_arc(Vector2(x, dy), 60, 0, TAU, 40, Palette.ACCENT, 6.0, true)
 		if rec.get("done", false):
 			Icons.star(self, Vector2(x, dy), 26.0, Color.WHITE)
+		elif rec.get("frozen", false):
+			Daily.draw_freeze(self, Vector2(x, dy), 64.0, true)
 		var label := Daily.key(day).substr(8, 2)
 		var f := UiTheme.font()
 		var w := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
@@ -295,6 +301,21 @@ func _draw() -> void:
 	# Solved and not shared yet: please, tell someone.
 	if _share and not _past and not r.get("shared", false) and (_modal == null or not is_instance_valid(_modal)):
 		Daily.draw_beg(self, _share.position + Vector2(_share.size.x / 2.0, 0), Daily.beg(_day), _t)
+
+
+## Where the streak freeze chip was last drawn (INF: it isn't showing). A tap on it says what it is.
+var _freeze_at := Vector2.INF
+
+func _gui_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and _freeze_at != Vector2.INF \
+			and Rect2(_freeze_at - Daily.FREEZE_CHIP / 2.0, Daily.FREEZE_CHIP).grow(16.0).has_point(e.position):
+		accept_event()
+		Sfx.play("click")
+		var tip := TipBubble.new()
+		tip.text = "Streak freezes. Miss a day and one\nsaves your streak. A Perfect earns one."
+		tip.target = _freeze_at + Vector2(0, -Daily.FREEZE_CHIP.y / 2.0)
+		tip.above = true
+		add_child(tip)
 
 
 ## Today's streak, with fire that grows with it, and a line under it.
@@ -308,16 +329,21 @@ func _draw_streak(cx: float, sy: float, r: Dictionary) -> void:
 		else:
 			AnimeFire.draw_flame(self, Vector2(x, sy + 30), 70, 90, _t, 0.0, [Color(Palette.TEXT, 0.12), Color(Palette.TEXT, 0.08)])
 	_text("%d-day streak" % streak if streak != 1 else "1-day streak", Vector2(cx, sy + 100), 60, Palette.TEXT, 10)
-	var note := "Best: %d" % Progress.best_streak
+	# Showing up keeps the streak; solving it makes it grow.
+	var note := "Play today to keep the streak. Solve it to grow it."
 	if r.get("done", false):
 		note = "Solved today! Come back tomorrow."
 	elif Daily.out_of_tries(r):
-		note = "All %d tries used. You'll get it tomorrow!" % Daily.MAX_TRIES
-	elif Daily.tries_left(r) == 1:
-		note = "Last try today. Solve it to keep the streak!"
-	else:
-		note = "Solve it today, in six tries or fewer, to keep the streak."
+		note = "All %d tries used. Your streak's safe: you showed up." % Daily.MAX_TRIES
+	elif Daily.tries_open(r) == 1:
+		note = "Last try today. Solve it and the streak grows!"
+	elif Progress.daily_played(_day):
+		note = "Streak's safe for today. Solve it to make it grow."
 	_text(note, Vector2(cx, sy + 170), 36, Palette.TEXT_SOFT)
+	# Streak freezes in hand: the snowflake and a count, beside the streak (a tap says what it is: _freeze_tip).
+	var sw := UiTheme.font().get_string_size("%d-day streak" % streak, HORIZONTAL_ALIGNMENT_LEFT, -1, 60).x
+	_freeze_at = Vector2(minf(cx + sw / 2.0 + 30.0 + Daily.FREEZE_CHIP.x / 2.0, size.x - 20.0 - Daily.FREEZE_CHIP.x / 2.0), sy + 100)
+	Daily.draw_freeze_chip(self, _freeze_at, Progress.freezes)
 
 
 ## A past day (from the archive), where today's streak would be: how it went, and what a late play means.
@@ -340,6 +366,6 @@ func _draw_past(cx: float, sy: float, r: Dictionary) -> void:
 		small = "All %d tries used. On to the next one." % Daily.MAX_TRIES
 	elif int(r.get("attempts", 0)) > 0:
 		big = "Not finished"
-		small = "%d tries left. It won't count toward your streak." % Daily.tries_left(r)
+		small = "%d tries left. It won't count toward your streak." % Daily.tries_open(r)
 	_text(big, Vector2(cx, sy + 40), 76, col, 10)
 	_text(small, Vector2(cx, sy + 150), 36, Palette.TEXT_SOFT)

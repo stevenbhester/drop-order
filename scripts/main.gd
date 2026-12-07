@@ -702,14 +702,22 @@ func _start_side(id: String, pan := Vector2i.ZERO) -> void:
 	_swap(g)
 
 
-## Today's puzzle (or day `day`'s, from the archive). Each start counts as an attempt (the first is free of
-## redos); unsolved, it costs gas. A past day is played late: never in the streak (Daily.late).
+## Today's puzzle (or day `day`'s, from the archive). A try left in hand carries on where it stopped;
+## otherwise this start counts as an attempt. A past day is played late: never in the streak (Daily.late).
 func play_daily(day := -1) -> void:
 	if day < 0:
 		day = Daily.today()
+	var live := Progress.daily_live(day)
+	if not live.is_empty() and not Progress.daily_record(day).get("done", false):
+		# A try was left in hand (the game left, or the app closed): it carries on, and no try's spent.
+		Progress.daily_resume(day, day < Daily.today())
+		_start_daily(false, day, false, live)
+		return
 	if not Progress.daily_attempt(day, day < Daily.today()):
 		show_daily(day)            # (every try spent: nothing to start)
 		return
+	if int(Progress.daily_record(day).get("attempts", 0)) == 1:
+		DailyResults.send(day)     # (the day's first try: "open", so the streak's known to have been kept)
 	_start_daily(false, day)
 
 
@@ -718,7 +726,7 @@ func play_daily_practice(day := -1) -> void:
 	_start_daily(false, day, true)
 
 
-func _start_daily(paid := false, day := -1, practice := false) -> void:
+func _start_daily(paid := false, day := -1, practice := false, resume := {}) -> void:
 	if day < 0:
 		day = Daily.today()
 	var L := Daily.puzzle_for(day)
@@ -729,6 +737,7 @@ func _start_daily(paid := false, day := -1, practice := false) -> void:
 	var g := Game.new()
 	g.daily_day = day
 	g.practice = practice
+	g.resume = resume
 	g.charged = paid
 	g.options_requested.connect(open_options.bind(g))
 	g.setup(L, 0, 1, solved[key])

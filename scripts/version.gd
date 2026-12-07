@@ -8,13 +8,16 @@ const NUMBER := "0.7b"
 const NAME := "The Extra Mile"
 ## The iOS build number (export_presets.cfg's application/version), for bug reports. tools/testflight.sh
 ## keeps the two in step.
-const BUILD := 39
+const BUILD := 40
 ## What changed in this build since the last one uploaded, for the "new build" card (UpdateCard, via
 ## tools/release_note.gd) and the "New in this build" card the title opens once after an update (PatchNotes
 ## with build_only, Main._offer_build_notes). Empty means the update card shows the version's top notes
 ## instead and the title shows nothing. Rewrite it for each build; clear it when NUMBER goes up.
 const BUILD_NOTES := [
-	"Colorblind mode, redone: every colour has one big plain shape (red plus, green circle, blue triangle, purple bars, yellow square, orange star), drawn large on its packages, buildings, pickups and gates.",
+	"Closing the game no longer costs a daily try. Leave mid-try and it waits for you: same board, same undos, and the clock only counts time you were playing.",
+	"Your daily streak survives a bad day. Play the daily at all and the streak is safe; solving it is what makes it grow. If you ran out of tries before this build, your streak is back.",
+	"Streak freezes: every Perfect badge earns one (up to 3). Miss a day and one saves your streak by itself. The snowflake on the daily's screen counts them.",
+	"The daily shows its clock now: an odometer in the corner, ticking over as you play.",
 ]
 
 const NOTES := [

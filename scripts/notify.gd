@@ -51,7 +51,8 @@ static func plan(p, today: int, now_min: int) -> Dictionary:
 	var clock := last_clock(p, today)
 	var remind := clampi(clock if clock >= 0 else DEFAULT_CLOCK, EARLIEST, LATEST)
 	var tr: Dictionary = p.daily_record(today)
-	var start := today + 1 if tr.get("done", false) or Daily.out_of_tries(tr) else today
+	# (A day that's had a try has kept the streak already: the streak saver is for the next one.)
+	var start := today + 1 if tr.get("done", false) or p.daily_played(today) else today
 	# The streak riding on the first day to play (no record for it yet, so this counts the days before it).
 	var alive: int = p.streak(start)
 	var items := []

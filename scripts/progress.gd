@@ -48,6 +48,8 @@ var ride := ""             # "" = the van; else a Cosmetics "ride" id
 var daily := {}            # "2026-11-10" -> {attempts, done, ok, time, order (the packages delivered), clock,
                            #   tries (how far each failed try got), reach (the try under way)}
 var best_streak := 0
+var freezes := 0                 # streak freezes in hand (settle_freezes)
+var freeze_used := -1            # the last day a freeze covered (-1: never)
 ## How you steer: "draw" (drag a route from the van) or "dpad" (tap arrows to plot it, then DRIVE BABY DRIVE).
 var drive_mode := "draw"
 ## Options: night mode, horizontal (landscape) play, the D-pad on the left for left thumbs, sound volume
@@ -229,6 +231,8 @@ func _ready() -> void:
 			preset = a.trim_prefix("--save=")
 	if not volatile:
 		_load()
+	if OS.get_cmdline_user_args().has("--persist"):
+		volatile = false       # (a preset that's then written, to test what survives closing the game)
 	_apply_preset(preset)
 	for a in OS.get_cmdline_user_args():
 		# Debug: --night, --landscape, --lefty, --dpad set those options for this run (without saving them).
@@ -326,6 +330,14 @@ func _apply_preset(preset: String) -> void:
 				# Today's daily unsolved with v attempts used (6: every try spent; 5: one left).
 				daily[Daily.key(Daily.today())] = {"attempts": maxi(v, 1), "done": false, "spent": 312.0, "reach": 3 if v >= Daily.MAX_TRIES else 0,
 					"tries": range(1, v).map(func(i: int) -> int: return 1 + (i * 3) % 5)}
+			"gap":
+				# gap:N (with streak: the N days before today unopened, the streak behind them).
+				var kept := {}
+				for key in daily:
+					kept[Daily.key(Daily._day_of(key) - v)] = daily[key]
+				daily = kept
+			"freezes":
+				freezes = clampi(v, 0, FREEZE_MAX)
 			"seen":
 				# seen:1 (today's daily screen already opened: the map's ribbon goes plain).
 				if v > 0:
@@ -405,6 +417,8 @@ func _load() -> void:
 	if dd is Dictionary:
 		daily = dd
 	best_streak = int(d.get("best_streak", 0))
+	freezes = clampi(int(d.get("freezes", 0)), 0, FREEZE_MAX)
+	freeze_used = int(d.get("freeze_used", -1))
 	drive_mode = "dpad" if str(d.get("drive_mode", "draw")) in ["dpad", "stick"] else "draw"
 	night = bool(d.get("night", false))
 	landscape = bool(d.get("landscape", false))
@@ -529,7 +543,7 @@ func _save() -> void:
 	if f:
 		f.store_string(JSON.stringify({"levels_v": 4, "prefs_v": 2, "completed": completed.keys(), "gas": gas, "gas_t": gas_t,
 			"undo_bank": undo_bank, "dollaroos": dollaroos, "owned": owned.keys(), "paint": paint, "topper": topper, "ride": ride,
-			"daily": daily, "best_streak": best_streak, "drive_mode": drive_mode,
+			"daily": daily, "best_streak": best_streak, "freezes": freezes, "freeze_used": freeze_used, "drive_mode": drive_mode,
 			"night": night, "landscape": landscape, "left_hand": left_hand, "volume": volume, "music": music, "music_volume": music_volume, "haptics": haptics,
 			"stack_side": stack_side, "stack_chosen": stack_chosen, "queue_moved_seen": queue_moved_seen, "last_auto_side": last_auto_side, "oneway_levels": oneway_levels.keys(), "symbol_tip_seen": symbol_tip_seen, "exit_tip_seen": exit_tip_seen, "unlimited_hints": unlimited_hints, "wake": wake, "hint_tips": hint_tips, "hint_ad_watched": hint_ad_watched,
 			"hints": hints, "radio": radio, "changes_note": changes_note, "rush_held": rush_held, "rush_secs": rush_secs, "rush_full": rush_full, "side_bonus_day": side_bonus_day, "speed_best": speed_best, "peek": peek, "seen_version": seen_version, "seen_build": seen_build,
@@ -680,6 +694,8 @@ func reset() -> void:
 	wake = "wreck"           # (a trail unlocked by packages goes with them)
 	daily.clear()
 	best_streak = 0
+	freezes = 0
+	freeze_used = -1
 	momentum = 0
 	side_done.clear()
 	chests.clear()
@@ -1386,7 +1402,7 @@ func daily_attempt(day: int, late := false) -> bool:
 	var r: Dictionary = daily.get(k, {"attempts": 0, "done": false})
 	if r.get("done", false):
 		return true
-	if Daily.out_of_tries(r):
+	if Daily.last_try(r):
 		return false
 	if late:
 		r["late"] = true
@@ -1396,10 +1412,46 @@ func daily_attempt(day: int, late := false) -> bool:
 		r["tries"] = tries
 	r["reach"] = 0
 	r["attempts"] = int(r.get("attempts", 0)) + 1
+	r.erase("live")
 	daily[k] = r
 	_save()
 	changed.emit()
 	return true
+
+
+## The daily try in hand, as Game keeps it between visits ({} if there's none): leaving the game, or the
+## app closing, doesn't spend a try. Play picks it up where it stopped (Main.play_daily, Game._daily_restore).
+func daily_live(day: int) -> Dictionary:
+	var live = daily_record(day).get("live", {})
+	return live if live is Dictionary else {}
+
+
+## Keep the try in hand (Game._daily_keep: at every stop, and when the game's left or the app goes away).
+func daily_keep(day: int, live: Dictionary) -> void:
+	var k := Daily.key(day)
+	var r: Dictionary = daily.get(k, {})
+	if r.is_empty() or r.get("done", false):
+		return
+	r["live"] = live
+	daily[k] = r
+	_save()
+
+
+## The try in hand is over (the last one, failed): the day's done with.
+func daily_drop_live(day: int) -> void:
+	var r: Dictionary = daily.get(Daily.key(day), {})
+	if r.has("live"):
+		r.erase("live")
+		_save()
+		changed.emit()
+
+
+## Picking a kept try back up. From the archive, after its day has gone, it's a late play from here on.
+func daily_resume(day: int, late := false) -> void:
+	var r: Dictionary = daily.get(Daily.key(day), {})
+	if late and not r.is_empty() and not r.get("late", false):
+		r["late"] = true
+		_save()
 
 
 ## A (pretend) ad watched to the end or skipped (gas, the gas station): the next checkpoint waves you through.
@@ -1477,6 +1529,7 @@ func daily_done(day: int, secs: float, order: Array, extra := {}) -> void:
 	r["time"] = secs
 	r["order"] = order
 	r.erase("reach")
+	r.erase("live")
 	if notify_after < 0:
 		notify_after = completed.size() + NotifyPrefs.LEVELS_LATER
 	if not Daily.late(r):
@@ -1484,34 +1537,77 @@ func daily_done(day: int, secs: float, order: Array, extra := {}) -> void:
 	for key in extra:
 		r[key] = extra[key]
 	daily[k] = r
-	best_streak = maxi(best_streak, streak(day))     # (an archive day's is 0: streak skips late ones)
+	var run := 0 if Daily.late(r) else streak(day)     # (an archive day's is 0: it's never in the streak)
+	best_streak = maxi(best_streak, run)
 	var prior := []
 	for other in daily:
 		if other != k and daily[other] is Dictionary and daily[other].has("score"):
 			prior.append(int(daily[other]["score"]))
-	var e := Daily.earn(r, prior, streak(day))
+	var e := Daily.earn(r, prior, run)
 	r["badges"] = e["ids"]
 	r["score"] = e["score"]
-	r["streak"] = streak(day)
+	r["streak"] = run
+	if (e["ids"] as Array).has("perfect") and not Daily.late(r) and freezes < FREEZE_MAX:
+		# A Perfect day earns a streak freeze (never from the archive: those days have had their turn).
+		freezes += 1
+		r["froze"] = true
 	_save()
 	Notify.refresh(self)
 	changed.emit()
 
 
-## Days in a row solved, ending today (or yesterday, while today can still be solved). Any number of tries
-## counts; spending all Daily.MAX_TRIES without solving it ends the streak.
+## The streak: days solved, back from today, with no day skipped. A day counts as shown up for once it's
+## had a try on the day itself, solved or not: it adds nothing, and it doesn't end the streak either. (So
+## running out of tries keeps the streak where it was.) A day never opened ends it, unless a streak freeze
+## covered it (settle_freezes). Today never ends it: it can still be played. Archive wins don't count.
 func streak(today: int) -> int:
-	var r := daily_record(today)
-	var day := today
-	if not r.get("done", false):
-		if Daily.out_of_tries(r):
-			return 0
-		day = today - 1
+	settle_freezes(today)
+	return _streak_back(today, true)
+
+
+func _streak_back(from: int, open: bool) -> int:
 	var n := 0
-	while daily_record(day).get("done", false) and not Daily.late(daily_record(day)):     # (archive wins don't count)
-		n += 1
+	var day := from
+	while true:
+		var r := daily_record(day)
+		if r.get("done", false) and not Daily.late(r):
+			n += 1
+		elif not (daily_played(day) or r.get("frozen", false) or (open and day == from)):
+			break
 		day -= 1
 	return n
+
+
+## Did day `day` get a try on the day itself (solved or not)? An archive play, later, isn't that.
+func daily_played(day: int) -> bool:
+	var r := daily_record(day)
+	return int(r.get("attempts", 0)) > 0 and not Daily.late(r)
+
+
+## Streak freezes: one's earned with each Perfect badge (daily_done; FREEZE_MAX held at once), and spent
+## by itself on a day that went by unopened, when that keeps a streak alive. Days missed before `today`
+## are covered here if there are freezes for all of them (covering some of a gap saves nothing). The day
+## is marked "frozen" on its record; `freeze_used` is the last one, for the daily's screen to mention.
+const FREEZE_MAX := 3
+
+func settle_freezes(today: int) -> void:
+	if freezes <= 0:
+		return
+	var gap := []
+	var day := today - 1
+	while gap.size() <= freezes and not (daily_played(day) or daily_record(day).get("frozen", false)):
+		gap.append(day)
+		day -= 1
+	if gap.is_empty() or gap.size() > freezes or _streak_back(day, false) <= 0:
+		return
+	for g in gap:
+		var r: Dictionary = daily.get(Daily.key(g), {})
+		r["frozen"] = true
+		daily[Daily.key(g)] = r
+	freezes -= gap.size()
+	freeze_used = int(gap[0])
+	_save()
+	changed.emit()
 
 
 ## 12345 -> "12,345" (and -1500 -> "-1,500").

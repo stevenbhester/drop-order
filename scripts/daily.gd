@@ -282,9 +282,59 @@ static func tries_left(r: Dictionary) -> int:
 	return maxi(MAX_TRIES - int(r.get("attempts", 0)), 0)
 
 
-## Every try spent and still not solved: today's is over.
-static func out_of_tries(r: Dictionary) -> bool:
+## Tries there are still to play today: the ones not started, and the one in hand if it was left part-way
+## (Progress.daily_live).
+static func tries_open(r: Dictionary) -> int:
+	return tries_left(r) + (1 if r.get("live") is Dictionary and not r.get("done", false) else 0)
+
+
+## A streak freeze's picture (a snowflake on an ice-blue disc), about `s` across, centred on `c`.
+const ICE := Color("5cb8f0")
+
+static func draw_freeze(ci: CanvasItem, c: Vector2, s: float, disc := true, flake := Color.WHITE) -> void:
+	if disc:
+		ci.draw_circle(c, s * 0.5, ICE)
+	var ink := flake
+	var arm := s * 0.34
+	for k in 3:
+		var d := Vector2.RIGHT.rotated(PI / 2.0 + k * PI / 3.0)
+		ci.draw_line(c - d * arm, c + d * arm, ink, s * 0.08, true)
+		for side in [-1.0, 1.0]:
+			var tip: Vector2 = c + d * arm * side
+			for turn in [-0.7, 0.7]:
+				ci.draw_line(tip - d * side * arm * 0.3, tip - d * side * arm * 0.3 + d.rotated(turn) * side * arm * 0.32, ink, s * 0.07, true)
+
+
+## The streak freezes in hand, as the daily's screen and its score card show them: the snowflake and the
+## count in a pill, centred on `c` (no words: a tap on the daily's screen says what it is). `k` scales it
+## (the pop when one's earned); with none it's faint.
+const FREEZE_CHIP := Vector2(150, 76)
+
+static func draw_freeze_chip(ci: CanvasItem, c: Vector2, n: int, k := 1.0) -> void:
+	var sz := FREEZE_CHIP * k
+	var r := Rect2(c - sz / 2.0, sz)
+	var a := 1.0 if n > 0 else 0.45
+	DrawUtil.rrect(ci, Rect2(r.position + Vector2(0, 6) * k, r.size), Color(0, 0, 0, 0.14 * a), sz.y / 2.0)
+	DrawUtil.rrect(ci, r, Color(Palette.SURFACE, a), sz.y / 2.0)
+	var disc := c + Vector2(-sz.x / 2.0 + sz.y / 2.0, 0)
+	ci.draw_circle(disc, sz.y * 0.4, Color(ICE, a))
+	draw_freeze(ci, disc, sz.y * 0.8, false, Color(1, 1, 1, a))
+	var f := UiTheme.font()
+	var px := int(44 * k)
+	var text := str(n)
+	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	ci.draw_string(f, Vector2(c.x + sz.y * 0.36 - w / 2.0, c.y + px * 0.35), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(Palette.TEXT, a))
+
+
+## On the last try (or past it) and still not solved. The try may still be going: see out_of_tries.
+static func last_try(r: Dictionary) -> bool:
 	return not r.get("done", false) and int(r.get("attempts", 0)) >= MAX_TRIES
+
+
+## Every try spent and still not solved: today's is over. (Not while the last try's still in hand, kept
+## for when the player comes back: Progress.daily_live.)
+static func out_of_tries(r: Dictionary) -> bool:
+	return last_try(r) and not (r.get("live") is Dictionary)
 
 
 ## Today's begging line (BEGS), the same all day.

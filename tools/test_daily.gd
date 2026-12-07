@@ -14,8 +14,12 @@ func _init() -> void:
 		["today on the last try still counts", [[1, true], [6, true]], 2],
 		["yesterday's streak survives until today is played", [[1, true], [1, true], [0, false]], 2],
 		["two redos used today, not solved yet: still alive", [[1, true], [3, false]], 1],
-		["every try used today, unsolved: gone", [[1, true], [6, false]], 0],
+		["every try used today, unsolved: the streak stays", [[1, true], [6, false]], 1],
 		["a missed day breaks it", [[1, true], [0, false], [1, true]], 1],
+		["a day played and not solved doesn't break it", [[1, true], [2, false], [1, true]], 2],
+		["out of tries yesterday, solved today", [[1, true], [1, true], [6, false], [1, true]], 3],
+		["played and never solved: no streak, nothing broken", [[3, false], [6, false]], 0],
+		["played days don't bridge a missed one", [[1, true], [0, false], [2, false], [1, true]], 1],
 		["a day solved on its last try keeps it going", [[1, true], [6, true], [1, true], [1, true]], 4],
 	]
 	for c in cases:
@@ -66,5 +70,63 @@ func _init() -> void:
 			bad += 1
 		print("%s  %-50s streak %d (wanted %d)" % ["ok  " if ok else "FAIL", c[0], got, c[2]])
 		p.free()
+	# Streak freezes: a Perfect day earns one; a day that goes by unopened spends one, if that saves a streak.
+	var perfect := {"tiles": 10, "shortest": 10, "undos": 0}
+	var freeze_cases := [
+		# [description, days as "P" (perfect), "S" (solved), "T" (tried, not solved) or "-" (never opened) from
+		#  oldest to today, expected streak today, freezes left]
+		["a perfect day earns a freeze", "P", 1, 1],
+		["a solve that isn't perfect earns none", "S", 1, 0],
+		["a freeze covers one missed day", "PS-S", 3, 0],
+		["missed yesterday, not played today: covered", "PS--", 2, 0],
+		["two missed with one freeze: gone, freeze kept", "PS---", 0, 1],
+		["one freeze can't cover two missed days", "PS--S", 1, 1],
+		["two freezes cover two", "PP--S", 3, 0],
+		["no freeze spent with no streak behind the gap", "P-----S", 1, 1],
+		["at most three in hand", "PPPPP", 5, 3],
+		["a freeze isn't spent on a day that was played", "PTS", 2, 1],
+		["nothing's spent while today can still be played", "PS-", 2, 1],
+	]
+	for c in freeze_cases:
+		var p = load("res://scripts/progress.gd").new()
+		p.volatile = true
+		var days: String = c[1]
+		var today := 20000
+		for i in days.length():
+			var day := today - (days.length() - 1 - i)
+			var k := days[i]
+			if k == "-":
+				continue
+			p.streak(day)             # (the game's opened that day: a freeze is spent then, if it's needed)
+			p.daily_attempt(day)
+			if k == "P":
+				p.daily_done(day, 30.0, [], perfect)
+			elif k == "S":
+				p.daily_done(day, 30.0, [], {"tiles": 14, "shortest": 10, "undos": 1})
+		var got: int = p.streak(today)
+		var ok: bool = got == c[2] and p.freezes == c[3]
+		if not ok:
+			bad += 1
+		print("%s  %-50s streak %d (wanted %d), freezes %d (wanted %d)" % ["ok  " if ok else "FAIL", c[0], got, c[2], p.freezes, c[3]])
+		p.free()
+	# A try left in hand: kept on the day's record, not a try spent, and the last one isn't "out of tries" till it's over.
+	var q = load("res://scripts/progress.gd").new()
+	q.volatile = true
+	for a in Daily.MAX_TRIES:
+		q.daily_attempt(20000)
+	q.daily_keep(20000, {"v": 1, "secs": 12.0})
+	var r6: Dictionary = q.daily_record(20000)
+	var live_ok: bool = Daily.last_try(r6) and not Daily.out_of_tries(r6) and Daily.tries_open(r6) == 1 and not q.daily_attempt(20000) \
+			and int(q.daily_record(20000).get("attempts", 0)) == Daily.MAX_TRIES and not q.daily_live(20000).is_empty()
+	q.daily_drop_live(20000)
+	live_ok = live_ok and Daily.out_of_tries(q.daily_record(20000)) and Daily.tries_open(q.daily_record(20000)) == 0
+	q.daily_attempt(20001)
+	q.daily_keep(20001, {"v": 1})
+	q.daily_attempt(20001)
+	live_ok = live_ok and q.daily_live(20001).is_empty() and int(q.daily_record(20001)["attempts"]) == 2
+	if not live_ok:
+		bad += 1
+	print("%s  a try left in hand is kept, and isn't out of tries till it's over" % ("ok  " if live_ok else "FAIL"))
+	q.free()
 	print("daily test: %s" % ("all ok" if bad == 0 else "%d FAILED" % bad))
 	quit(1 if bad > 0 else 0)

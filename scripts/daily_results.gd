@@ -1,7 +1,7 @@
 class_name DailyResults
 extends RefCounted
 ## Today's daily, everyone's: each player's result goes to the MusicGrid server (POST /lm/daily: solved or
-## not, score, time, tries, route length, undos, badge ids) and "How everyone did" (DailyStats) reads the
+## not, score, time, tries, route length, undos, badge ids, and the streak, best streak and freezes in hand) and "How everyone did" (DailyStats) reads the
 ## day's totals back (GET /lm/daily/stats?day=...).
 ##
 ## Who it's from: Progress.device_id (a random id, made the first time it's needed). Nothing about the
@@ -39,10 +39,16 @@ static func payload(day: int) -> Dictionary:
 		"tiles": int(r.get("tiles", 0)),
 		"undos": int(r.get("undos", 0)),
 		"badges": r.get("badges", []),
+		# Started and not over yet (sent with the day's first try: showing up is what keeps a streak, and
+		# the stats page's streaks need to know). Left out of the day's numbers till it's solved or lost.
+		"open": not r.get("done", false) and not Daily.out_of_tries(r),
+		"streak": Progress.streak(day),
+		"best": Progress.best_streak,
+		"freezes": Progress.freezes,
 	}
 
 
-## Send the day's result (after a solve, or the last try spent). Never under the self-tests, unless they
+## Send the day's result (after a solve, or the last try spent; and as "open" when its first try starts). Never under the self-tests, unless they
 ## point it somewhere (--daily-url). Never a day played from the archive (Daily.late): the server's numbers
 ## are how everyone did on the day, and a late play isn't that.
 static func send(day: int) -> void:

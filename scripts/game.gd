@@ -188,12 +188,15 @@ var _win_wait: Tween
 var _win_go := Callable()
 var bar: HBoxContainer
 var momentum_ctl: Control
+var odometer: Odometer               # a daily's clock (not in practice: nothing's timed there)
 ## Set for the daily puzzle: the day it's for (else -1).
 var daily_day := -1
 ## A daily played again after every try was spent ("See the solve" on its card: DailyScore): hints, calls and
 ## undos are all free and unlimited, and nothing about the day changes (no tries, clock, score, streak or
 ## results sent). Main._start_daily sets it.
 var practice := false
+var resume := {}                     # a daily try to pick back up, as it was kept (Main.play_daily: Progress.daily_live)
+var _live_over := false              # this daily try's finished with (won, or the last one lost): nothing more's kept
 var _daily_time_banked := false      # the last try's seconds are on the day's record already (_daily_missed)
 ## A side challenge (SideRoads): its definition, or empty for a normal level. Its `twist` changes the rules.
 var side := {}
@@ -348,6 +351,7 @@ func _ready() -> void:
 		if daily_day >= 0:
 			timing = true          # (the daily's clock runs from the moment it loads, thinking time too)
 			_daily_rules.call_deferred()
+			_daily_open.call_deferred()
 		_spotlight_new.call_deferred()
 	elif lab:
 		_spotlight_new.call_deferred()      # (the Test track's rules are new to everyone)
@@ -1103,8 +1107,8 @@ func _process(delta: float) -> void:
 	# The trail follows what's really aboard (while a route's being planned, the chute shows the future).
 	if convoy and (state != State.DRAWING or _fs > 0):
 		convoy.set_colors(stack_view.colors)
-	if timing and state != State.WON and not _busy_modal():
-		play_time += delta
+	if timing and state != State.WON and not _busy_modal() and not (_away and daily_day >= 0 and OS.has_feature("mobile")):
+		play_time += minf(delta, 0.5 * maxf(1.0, Engine.time_scale))     # (a frame after a long sleep isn't playing)
 	if state != State.WON and not _busy_modal() and not _away and _open_owner == get_instance_id():
 		_open_secs += minf(delta, 0.5 * maxf(1.0, Engine.time_scale))     # (a frame after a long sleep isn't playing)
 	if state != State.IDLE or _busy_modal():
@@ -1483,6 +1487,11 @@ func _build_ui() -> void:
 	debug_label.position = Vector2(44, 160 + _top_inset)
 	root.add_child(debug_label)
 	momentum_ctl.position = Vector2(get_viewport_rect().size.x - 36 - 252, 150 + _top_inset)
+	if daily_day >= 0 and not practice:
+		# The daily's clock: an odometer in the corner, under Options (placed in _layout).
+		odometer = Odometer.new()
+		odometer.game = self
+		root.add_child(odometer)
 
 	Progress.settings_changed.connect(_on_settings)
 	dpad = DPad.new()
@@ -1673,6 +1682,8 @@ func _layout() -> void:
 	gas_chip.locked = _pump_locked()
 	_pump_gap.visible = false
 	var vp := get_viewport_rect().size
+	if odometer:
+		odometer.position = Vector2(vp.x - 36.0 - odometer.size.x - (UiTheme.side_insets(get_viewport()).y if Progress.landscape else 0.0), 150 + _top_inset)
 	_auto_side = ""
 	var shape := _chute_shape()
 	stack_view.reshape(shape[0], shape[1], shape[2])
@@ -3101,6 +3112,7 @@ func use_locker() -> bool:
 	history.back()["after"] = Sim.copy_state(sim_state)
 	history.back()["after_deliv"] = deliveries.size() + res["events"].filter(func(ev): return ev["type"] == "deliver").size()
 	_show_events(res, tile)
+	_daily_keep()
 	LevelStats.add(_attempt_key(), "locker_uses")
 	van.squash()
 	if Sim.is_won(level, sim_state, route):
@@ -3401,6 +3413,7 @@ func _after_segment() -> void:
 		if level.return_depot and Sim.all_delivered(level, sim_state):
 			_say("All delivered! Drive back to the depot.")
 		_update_undo()
+		_daily_keep()
 	_refresh_tags()
 	if not level.lockers.is_empty():
 		_at(maxf(_now(), _effects_end) + 0.05, _sync_lockers)     # (stopped: the lockers show the truth)
@@ -4571,6 +4584,7 @@ func undo() -> void:
 		van.inviting = true
 		_update_undo()
 		_refresh_tags()
+		_daily_keep()
 		_back_check())
 
 
@@ -5083,7 +5097,7 @@ func _retry() -> void:
 			return
 		van.nudge()
 		return
-	if daily_day >= 0 and not practice and Daily.out_of_tries(Progress.daily_record(daily_day)):
+	if daily_day >= 0 and not practice and Daily.last_try(Progress.daily_record(daily_day)):
 		# The daily's tries are spent: no more today. (Its card has the share, and See the solve.)
 		Sfx.play("bonk", 1.0, -6.0)
 		retry_button.pop()
@@ -5100,6 +5114,7 @@ func _retry() -> void:
 	if daily_day >= 0 and not practice:
 		if state != State.WON:
 			Progress.daily_add_time(daily_day, play_time)     # (the daily's clock runs across retries)
+		_live_over = true          # (this try's done with: the next one is what's kept from here)
 		Progress.daily_attempt(daily_day)
 	# What this try did, for the Replay ghost path option (a try that never drove keeps the one before).
 	if state != State.WON and route.size() >= 2:
@@ -5128,8 +5143,7 @@ func _leave() -> void:
 		_send_play("left")
 		LevelStats.add(_attempt_key(), "walked_away")
 		LevelStats.add(_attempt_key(), "seconds_active", play_time)
-		if daily_day >= 0 and not practice and not _daily_time_banked:
-			Progress.daily_add_time(daily_day, play_time)
+		_daily_keep()          # (a daily try waits as it is, its clock stopped: coming back doesn't cost a try)
 	last_attempt = {}
 	if daily_day >= 0:
 		daily_menu_requested.emit()
@@ -5528,6 +5542,8 @@ func _send_play(outcome: String) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
 		_send_play("backgrounded")
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_daily_keep()          # (the app may never come back: the daily try's kept as it stands)
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_away = true
 	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
@@ -5668,13 +5684,143 @@ func _show_finish(fresh: int, pay: int, gas_back: bool, new_item: String, missed
 	bar.move_to_front()
 
 
+# ---------------------------------------------------------------- a daily try, kept
+
+## A daily try starts: the one that was left (Main.play_daily hands it over as `resume`) goes back on the
+## board, or this fresh one is kept from its first moment, so closing the app never costs a try.
+func _daily_open() -> void:
+	if daily_day < 0 or practice:
+		return
+	var kept := resume
+	resume = {}
+	if not kept.is_empty() and _daily_restore(kept):
+		return
+	_daily_keep()
+
+
+## Keep the daily try as it stands (Progress.daily_keep), for coming back to: at every stop, and when the
+## game's left or the app goes away. Mid-drive only its clock is brought up to date (the board is between
+## two stops then; the last stop is what's come back to).
+func _daily_keep() -> void:
+	if daily_day < 0 or practice or _live_over or state == State.WON or not is_inside_tree():
+		return
+	var r := Progress.daily_record(daily_day)
+	if r.is_empty() or r.get("done", false):
+		return
+	var live := Progress.daily_live(daily_day)
+	if live.is_empty() or state == State.IDLE or state == State.FAILED:
+		live = _daily_snapshot()
+	else:
+		live["secs"] = play_time
+	Progress.daily_keep(daily_day, live)
+
+
+func _daily_snapshot() -> Dictionary:
+	var hist := []
+	for h in history:
+		var e := {"len": int(h["len"]), "state": Sim.copy_state(h["state"]), "rot": float(h.get("rot", 0.0)), "deliv": int(h.get("deliv", 0))}
+		if bool(h.get("locker", false)):
+			e["locker"] = true
+		if h.has("after"):
+			e["after"] = Sim.copy_state(h["after"])
+			e["after_deliv"] = int(h.get("after_deliv", 0))
+		hist.append(e)
+	return {"v": 1, "level": level.number, "route": route.map(func(t: Vector2i) -> Array: return [t.x, t.y]),
+		"state": Sim.copy_state(sim_state), "history": hist, "deliveries": deliveries.duplicate(),
+		"rot": van.target_rotation, "secs": play_time, "undo_left": undo_left, "undo_count": undo_count, "undo_used": undo_used}
+
+
+## A kept state (it's been through the save file, so its numbers are floats and nothing's taken on trust):
+## {} unless it fits this level.
+func _state_in(d) -> Dictionary:
+	if not (d is Dictionary) or not (d.get("stack") is Array and d.get("fills") is Array and d.get("picked") is Array):
+		return {}
+	var held: Array = d.get("held", []) if d.get("held") is Array else []
+	if d["fills"].size() != level.houses.size() or d["picked"].size() != level.shops.size() or held.size() != level.lockers.size():
+		return {}
+	return {"stack": d["stack"].map(func(c) -> String: return str(c)), "fills": d["fills"].map(func(n) -> int: return int(n)),
+		"picked": d["picked"].map(func(n) -> int: return int(n)), "held": held.map(func(c) -> String: return str(c)),
+		"armor": int(d.get("armor", 0))}
+
+
+## Put a kept try back on the board: the road driven, what's delivered and aboard, each stop behind the van
+## (for Undo), the undos used and the try's clock. False (and nothing touched) if it isn't this puzzle's.
+func _daily_restore(d: Dictionary) -> bool:
+	if int(d.get("level", -1)) != level.number or not (d.get("route") is Array):
+		return false
+	var road := []
+	for t in d["route"]:
+		if not (t is Array) or t.size() != 2:
+			return false
+		road.append(Vector2i(int(t[0]), int(t[1])))
+	var st := _state_in(d.get("state"))
+	if road.is_empty() or road[0] != level.start or st.is_empty():
+		return false
+	var hist := []
+	for h in (d.get("history", []) if d.get("history") is Array else []):
+		var hs := _state_in(h.get("state")) if h is Dictionary else {}
+		if hs.is_empty() or int(h.get("len", 0)) < 1 or int(h["len"]) > road.size():
+			return false
+		var e := {"len": int(h["len"]), "state": hs, "rot": float(h.get("rot", 0.0)), "deliv": int(h.get("deliv", 0))}
+		if bool(h.get("locker", false)):
+			e["locker"] = true
+		var after := _state_in(h.get("after"))
+		if not after.is_empty():
+			e["after"] = after
+			e["after_deliv"] = int(h.get("after_deliv", 0))
+		hist.append(e)
+	route = road
+	sim_state = st
+	history = hist
+	deliveries = (d.get("deliveries", []) as Array).map(func(c) -> String: return str(c)) if d.get("deliveries") is Array else []
+	play_time = maxf(float(d.get("secs", 0.0)), 0.0)
+	undo_left = clampi(int(d.get("undo_left", undo_left)), 0, Progress.undo_slots())
+	undo_count = maxi(int(d.get("undo_count", 0)), 0)
+	undo_used = bool(d.get("undo_used", false))
+	# The board as it stood.
+	for h in board.house_nodes.size():
+		var house: House = board.house_nodes[h]
+		house.filled = int(st["fills"][h])
+		house.check_t = 1.0 if house.is_full() else 0.0
+		house.queue_redraw()
+	for k in board.shop_nodes.size():
+		var shop: Shop = board.shop_nodes[k]
+		shop.left = maxi(shop.stock - int(st["picked"][k]), 0)
+		shop.parcel_t = 1.0 if shop.left > 0 else 0.0
+	stack_view.rebuild(st["stack"])
+	van.set_top(stack_view.top_color())
+	_sync_lockers()
+	van.position = board.center(route.back())
+	van.target_rotation = float(d.get("rot", van.target_rotation))
+	van.rotation = van.target_rotation
+	board.show_trail(route)
+	board.wreck.loud = false
+	board.wreck.set_route(route, route.size() - 1)
+	board.wreck.loud = true
+	board.update_gates(Sim.top_color(level, sim_state), true)
+	hint_label.modulate.a = 0.35 if route.size() > 1 else 1.0
+	_stranded = _cut_off()
+	_update_undo()
+	_refresh_tags()
+	if route.size() > 1:
+		_say("Back where you left it.\nSame try, same clock.", Palette.GOOD.darkened(0.2))
+		if not Sim.has_move(level, route, sim_state) and not _locker_move_left():
+			_fail()          # (it was left stuck: Undo or Retry, as before)
+	return true
+
+
 ## The card for a daily every try was spent on (DailyScore, in its missed form): Share and Stats as on a
 ## win, and See the solve (the same puzzle again as practice: Main._start_daily).
 func _daily_missed(asked := false) -> void:
 	if not is_inside_tree() or daily_day < 0 or practice or state != State.FAILED or (can_undo() and not asked) \
-			or not Daily.out_of_tries(Progress.daily_record(daily_day)) or _busy_modal() \
+			or not Daily.last_try(Progress.daily_record(daily_day)) or _busy_modal() \
 			or (Progress.auto and not OS.get_cmdline_user_args().has("--daily-score")):
 		return
+	if not _live_over:
+		# Giving up on the last try with an undo still in hand: that's the day over, and a miss for its numbers.
+		_live_over = true
+		Progress.daily_drop_live(daily_day)
+		DailyResults.send(daily_day)
 	if not _daily_time_banked:
 		_daily_time_banked = true
 		Progress.daily_add_time(daily_day, play_time)      # (the last try's seconds: the card and the share show the day's)
@@ -5918,9 +6064,13 @@ func _fail() -> void:
 	var msg := ("Stuck! %d package%s left." % [left, "" if left == 1 else "s"]) if left > 0 \
 			else ("Stuck! Can't reach the exit." if level.has_exit() else "Stuck! Can't reach the depot.")
 	var live := daily_day >= 0 and not practice
-	if live and Daily.out_of_tries(Progress.daily_record(daily_day)) and not can_undo():
+	if live and Daily.last_try(Progress.daily_record(daily_day)) and not can_undo():
+		_live_over = true
+		Progress.daily_drop_live(daily_day)   # (nothing to come back to: the day's over)
 		DailyResults.send(daily_day)          # (the last try spent: a miss, for today's numbers)
-	if live and Daily.out_of_tries(Progress.daily_record(daily_day)):
+	else:
+		_daily_keep()
+	if live and Daily.last_try(Progress.daily_record(daily_day)):
 		if can_undo():
 			_say(msg + "\nUndo, or that was your last try today.", Palette.ACCENT.darkened(0.12))
 		else:

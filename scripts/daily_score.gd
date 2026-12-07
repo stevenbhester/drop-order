@@ -49,6 +49,14 @@ var _closing := false
 var _missed := false
 var _tries: Array = []       # Daily.rows
 var _solve: JuicyButton
+## Streak freezes in hand, in a chip on the card's top left corner. A Perfect that earned one (the record's
+## "froze"): the chip shows the count before it, a snowflake flies up from the Perfect row, and the count
+## ticks up as it lands.
+const FREEZE_FLY := 0.55
+var _frz := 0                # the count showing
+var _frz_fly := -1.0         # when the snowflake set off (-1: none in the air)
+var _frz_from := Vector2.ZERO
+var _frz_hit := -9.0         # when it landed (the chip's pop)
 const MISSED_ROW := 62.0
 const MISSED_FOOT := 210.0   # See the solve and its line, under the usual buttons
 
@@ -66,6 +74,7 @@ func _ready() -> void:
 	for id in r.get("badges", []):
 		_rows.append(Daily.badge(str(id), int(r.get("streak", 0))))
 	_score = int(r.get("score", 0))
+	_frz = Progress.freezes - (1 if animate and r.get("froze", false) else 0)
 	_beg_room = 130.0 if not r.get("shared", false) and beg else 0.0
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -157,6 +166,10 @@ func _process(delta: float) -> void:
 		var b: Dictionary = _rows[_dealt]
 		var rr := _row_rect(_dealt, L)
 		_dealt += 1
+		if animate and str(b["id"]) == "perfect" and Progress.daily_record(day).get("froze", false) and _frz < Progress.freezes:
+			# A Perfect earned a streak freeze: it flies from the row's star to the chip.
+			_frz_fly = _t + (0.25 if not hurried else 0.0)
+			_frz_from = Vector2(rr.end.x - 46.0, rr.get_center().y)
 		if animate and not hurried:
 			# Its moment: a rising note (a chime for a gold one), a tap, a puff of its colour.
 			if int(b["pts"]) > 0:
@@ -166,6 +179,18 @@ func _process(delta: float) -> void:
 				Sfx.play("star", 1.0 + 0.05 * _dealt, -3.0)
 				_fx.burst(Vector2(rr.end.x - 46.0, rr.get_center().y), Palette.STAR_GOLD, 14, 520.0, 14.0)
 			Sfx.haptic(12, 0.5, "daily_score:_process")
+	if _frz_fly >= 0.0 and _t >= _frz_fly + FREEZE_FLY:
+		# The snowflake's home: the count ticks up, the chip pops.
+		_frz_fly = -1.0
+		_frz = Progress.freezes
+		_frz_hit = _t
+		var at := _freeze_chip_at(card)
+		Sfx.play("star", 1.5, -2.0)
+		Sfx.play("pop", 1.3, -6.0)
+		Sfx.haptic(20, 0.8, "daily_score:freeze")
+		_fx.ring(at, Daily.ICE, 130.0)
+		_fx.burst(at, Daily.ICE, 14, 520.0, 12.0)
+		_fx.burst(at, Color.WHITE, 8, 380.0, 9.0)
 	# The number rolls up to what's landed.
 	var landed := 0
 	for i in _dealt:
@@ -251,6 +276,7 @@ func _draw_card() -> void:
 	if Daily.late(Progress.daily_record(day)):
 		head = "  ·  played late, no streak"
 	_text("DAILY #%d%s" % [Daily.number(day), head], Vector2(cx, card.position.y + 60.0), 32, Palette.TEXT_SOFT)
+	_draw_freeze_chip(card)
 	if _missed:
 		_draw_missed(card)
 		return
@@ -290,9 +316,33 @@ func _draw_card() -> void:
 		var flash := clampf(1.0 - age / 0.3, 0.0, 1.0)
 		if flash > 0.0:
 			DrawUtil.rrect(_root, r, Color(1, 1, 1, 0.75 * flash), 20)
+	# A streak freeze just earned, on its way from the Perfect row up to the chip.
+	if _frz_fly >= 0.0 and _t >= _frz_fly:
+		var u := clampf((_t - _frz_fly) / FREEZE_FLY, 0.0, 1.0)
+		var e2 := u * u * (3.0 - 2.0 * u)
+		var to := _freeze_chip_at(card) + Vector2(-Daily.FREEZE_CHIP.x / 2.0 + Daily.FREEZE_CHIP.y / 2.0, 0)
+		var p := _frz_from.lerp(to, e2) + Vector2(0, -160.0 * sin(u * PI))
+		for k in 4:
+			# (A short trail behind it.)
+			var back := clampf(u - 0.05 * (k + 1), 0.0, 1.0)
+			var be := back * back * (3.0 - 2.0 * back)
+			_root.draw_circle(_frz_from.lerp(to, be) + Vector2(0, -160.0 * sin(back * PI)), 16.0 - 3.0 * k, Color(Daily.ICE, 0.3 - 0.06 * k))
+		_root.draw_set_transform(p, u * TAU * 1.5, Vector2.ONE)
+		Daily.draw_freeze(_root, Vector2.ZERO, 70.0 + 30.0 * sin(u * PI))
+		_root.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# Not shared yet today: the game, asking you to brag, over Share.
 	if _buttons_in and beg and not Progress.daily_record(day).get("shared", false):
 		Daily.draw_beg(_root, _share.position + Vector2(_share.size.x / 2.0, 0), Daily.beg(day), _t, clampf((_t - _landed - 0.6) / 0.3, 0.0, 1.0) if animate else 1.0)
+
+
+## The streak freeze chip: on the card's top left corner, as the X is on its right.
+func _freeze_chip_at(card: Rect2) -> Vector2:
+	return card.position + Vector2(Daily.FREEZE_CHIP.x / 2.0 - 16.0, 4.0)
+
+
+func _draw_freeze_chip(card: Rect2) -> void:
+	var pop := 1.0 + 0.4 * clampf(1.0 - (_t - _frz_hit) / 0.35, 0.0, 1.0)
+	Daily.draw_freeze_chip(_root, _freeze_chip_at(card), _frz, pop)
 
 
 ## The card for a day that got away: no score, how far each try got (a square a package, as the share has
@@ -300,7 +350,7 @@ func _draw_card() -> void:
 func _draw_missed(card: Rect2) -> void:
 	var cx := card.get_center().x
 	_text("Out of tries", Vector2(cx, card.position.y + 150.0), 96, Palette.TEXT)
-	_text("No streak today. It's still worth sharing.", Vector2(cx, card.position.y + 240.0), 32, Palette.TEXT_SOFT)
+	_text("Your streak's safe: you showed up. Still worth sharing.", Vector2(cx, card.position.y + 240.0), 32, Palette.TEXT_SOFT)
 	for ri in _tries.size():
 		var row: Array = _tries[ri]
 		var n := maxi(int(row[1]), 1)

@@ -172,7 +172,10 @@ func _draw_row(ci: Control, d: int) -> void:
 		Icons.draw(ci, "play", ic + Vector2(3, 0), 40.0, Color.WHITE)
 		var started := int(r.get("attempts", 0)) > 0
 		_str(ci, "Play" if not started else "Keep going", Vector2(tx, 80), 38, Palette.TEXT, true)
-		_str(ci, "Missed" if not started else "%d tries left" % Daily.tries_left(r), Vector2(tx, 128), 30, Palette.TEXT_SOFT, true)
+		var how := "Missed" if not started else "%d tries left" % Daily.tries_open(r)
+		if r.get("frozen", false) and not started:
+			how = "Missed · streak frozen"
+		_str(ci, how, Vector2(tx, 128), 30, Palette.TEXT_SOFT, true)
 
 
 func _draw() -> void:

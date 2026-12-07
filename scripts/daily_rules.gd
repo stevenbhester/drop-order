@@ -42,9 +42,9 @@ func _ready() -> void:
 	var u := Progress.undo_slots()
 	col.add_child(_row("undo", "%d undo%s a try. Out of them? Retry for a fresh start." % [u, "" if u == 1 else "s"]))
 	if tries_left >= 0:
-		col.add_child(_row("retry", "%d tries a day, %d left today. Solve it to keep your streak going." % [Daily.MAX_TRIES, tries_left]))
+		col.add_child(_row("retry", "%d tries a day, %d left today. Playing keeps your streak; solving it grows it." % [Daily.MAX_TRIES, tries_left]))
 	else:
-		col.add_child(_row("retry", "%d tries a day. Solve it to keep your streak going." % Daily.MAX_TRIES))
+		col.add_child(_row("retry", "%d tries a day. Playing keeps your streak; solving it grows it." % Daily.MAX_TRIES))
 	var go := JuicyButton.new()
 	go.label = "Back to it" if tries_left >= 0 else "Let's go"
 	go.icon_name = "play"
