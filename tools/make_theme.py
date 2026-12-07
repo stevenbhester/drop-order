@@ -25,7 +25,7 @@ is always the same note (COLOUR_NOTE: the F major pentatonic, so any of them sit
 hazard always the same sound. The tune on top changes; this never does, so the street always matches it.
 
 THE TUNE
-F major, 132 BPM, 32 bars (eight laps): A A' B A''. The band is an electro swing one, after the reference
+F major, 120 BPM (132 at first), 32 bars (eight laps): A A' B A''. The band is an electro swing one, after the reference
 Steven gave (Marina & The Kats' "Ponder", Betty Booom's remix: indie swing turned club track, house drums,
 breakdowns, a brass section): a clarinet has the tune, a brass section plays the Charleston under it and a
 third below, a muted trumpet answers, an upright bass walks, a guitar chops the off-beats, over a four-on-the-
@@ -37,7 +37,10 @@ import math, os, random, struct, sys, wave
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 SR = 32000
-BPM = 132
+# (132 until 2026-11-23. Steven: "let's redo it i don't like it when i'm actually playing", after the background
+# music went warmer and quieter (tools/lofi.py). So it's eased to 120, near Robggle's 122, and wears the same
+# coat and the same catch as everything else. scripts/title_screen.gd THEME_BPM must match.)
+BPM = 120
 BEAT = 60.0 / BPM
 STEP = BEAT / 4.0                 # a 16th
 BARS = 32
@@ -750,9 +753,40 @@ def check(tracks, l, r):
     print("seam: last sample %.4f, first %.4f" % (l[-1], l[0]))
 
 
+def add_catch(tracks):
+    """The catch every piece shares (tools/lofi.py): a tom fill, two knocks, ding... dong, at the end of each
+    eight bars. (Here the dong lands with the depot's load-up blip: a new lap, a new delivery.)"""
+    import lofi
+    T = Track("catch")
+    tracks["catch"] = T
+    toms = {"T1": tom(147.0), "T2": tom(110.0), "T3": tom(82.0)}
+    kn = [lofi.knock(SR, j + 1) for j in range(2)]
+    for k in range(BARS // 8):
+        bar = 8 * k + 7
+        for st, t, g in lofi.FILL:
+            T.add(toms[t], at(bar, st), g * 1.2, 0.1)
+        for j, st in enumerate(lofi.KNOCK_STEPS):
+            T.add(kn[j], at(bar, st), 0.45 - 0.06 * j, 0.15)
+        tones = lambda b, st: [SEMI[x] for x in TRIAD[chord_at(b % BARS, st)].split()]
+        hi, lo = lofi.catch_pair(tones(bar, lofi.DING_STEP), tones(bar + 1, 0))
+        for m, t in ((hi, at(bar, lofi.DING_STEP)), (lo, at(bar + 1, 0))):
+            v = lofi.chime(hz(m), SR)
+            T.add(v, t, 0.24, -0.1)
+            T.add(v, t + 6 * STEP, 0.07, 0.4)
+
+
+THEME_TRIM = 1.0          # dB over the background music's level (tools/lofi.py RMS): it's the title, after all
+
+
 if __name__ == "__main__":
+    import lofi
     tracks = render()
+    add_catch(tracks)
     l, r = master(tracks)
+    chans = [l, r]
+    moves = lofi.coat(chans, SR, lofi.octaves, lofi.spans_of(N, SR), peak_eq, lofi.BANDS, "theme", trim=THEME_TRIM)
+    l, r = chans
+    print("lo-fi coat: " + ", ".join(moves))
     write(os.path.join(ROOT, "audio", "theme.wav"), l, r)
     check(tracks, l, r)
     if "--stems" in sys.argv:

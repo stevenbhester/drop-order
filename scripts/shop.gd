@@ -7,6 +7,8 @@ extends Node2D
 ## each it gives. Once emptied it shows a tick. Origin at the building's base, like House.
 
 var color := Color.RED
+## Its parcel is fragile ("red!"): it wears the glass badge.
+var fragile := false
 var size := 180.0
 var base_pos := Vector2.ZERO
 ## Parcels it starts with, and how many are still waiting.
@@ -26,6 +28,7 @@ var planned := false:
 			planned = v
 			queue_redraw()
 var _t := randf() * TAU
+var _since := 1.0
 ## Draw its own loading-zone frame (off: something else draws the ground under it).
 var zone := true
 var _tw: Tween
@@ -34,7 +37,12 @@ var _tw: Tween
 func _process(delta: float) -> void:
 	if parcel_t > 0.0:
 		_t += delta
-		queue_redraw()
+		# Its waves and bobbing parcels are slow: thirty times a second is as smooth as they get, so that's as
+		# often as the whole building is drawn again (half as often as before while the game runs at sixty).
+		_since += delta
+		if _since >= 0.032:
+			_since = 0.0
+			queue_redraw()
 
 
 func parcel_pos() -> Vector2:
@@ -55,6 +63,15 @@ func restore() -> void:
 	if parcel_t < 1.0:
 		var tw := create_tween()
 		tw.tween_property(self, "parcel_t", 1.0, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## The van came by with something fragile on top: it stays shut, and shakes its head.
+func shut() -> void:
+	if _tw and _tw.is_valid():
+		_tw.kill()
+	_tw = create_tween()
+	for r in [0.14, -0.12, 0.08, -0.04, 0.0]:
+		_tw.tween_property(self, "rotation", r, 0.06)
 
 
 func _pop() -> void:
@@ -119,6 +136,8 @@ func _draw() -> void:
 			var sq := 1.0 - 0.18 * (1.0 - hop) * (1.0 - hop) if not planned else 1.0
 			draw_set_transform(Vector2(cx, cy + ph * 0.5 * (1.0 - sq)), 0.0, Vector2(1.0 / sq, sq) * parcel_t)
 			DrawUtil.parcel(self, Vector2.ZERO, Vector2(pw, ph), Color(color, a), false)
+			if fragile:
+				PackageBox.draw_fragile(self, Vector2(-pw * 0.34, -ph * 0.3), minf(pw, ph) * 0.3, a)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			k += 1
 	# How many it gives: a green "+N".

@@ -303,6 +303,8 @@ func _rest_scale(i: int) -> float:
 func _add(c: String) -> PackageBox:
 	var b := PackageBox.new()
 	b.color = Palette.pkg(c)
+	b.color2 = Palette.pkg2(c)
+	b.fragile = LevelData.is_fragile(c)
 	_dress(b)
 	add_child(b)
 	boxes.append(b)
@@ -351,7 +353,11 @@ func _swing_flap() -> void:
 func _process(_delta: float) -> void:
 	if not _alerting():
 		_alert_at = -1.0
-	if _roll != 0.0 or _flap != 0.0 or finish_flag or not boxes.is_empty() or _alerting():
+	if _roll != 0.0 or _flap != 0.0 or finish_flag or _alerting():
+		queue_redraw()
+	elif not boxes.is_empty() and Engine.get_process_frames() % 3 == 0:
+		# Only the mouth's slow glow is moving: a third of the frames is plenty for it (the whole chute is
+		# drawn again each time).
 		queue_redraw()
 
 
@@ -418,6 +424,16 @@ func swap_top() -> void:
 		tw.tween_method(_hop.bind(bx, bx.position, _slot(pair[1]), pair[2]), 0.0, 1.0, 0.26).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		tw.tween_property(bx, "scale", Vector2.ONE * _rest_scale(pair[1]), 0.26)
 	_fog_marks()
+	queue_redraw()
+
+
+## A tipper: the whole load turns upside down (what was at the bottom is next out).
+func flip() -> void:
+	boxes.reverse()
+	colors.reverse()
+	for b in boxes:
+		(b as PackageBox).rotation = PI
+	_place(true)
 	queue_redraw()
 
 

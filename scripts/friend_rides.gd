@@ -15,6 +15,7 @@ extends RefCounted
 ##   classic_car   Cole's Classic: a silver sports car, round frog-eye headlights, wide hips.
 ##   lab           Twinkle's Lab: a wheeled lab bench of flasks, tubes and a burner, all bubbling.
 ##   zero          Zero the Steed: a fluffy black dog, white blaze and muzzle, amber eyes, a saddle blanket.
+##   runner        Jess & Thomas's Ideal Runner: somebody running like QWOP, side on, limbs everywhere.
 
 
 static func draw(ci: CanvasItem, id: String, L: float, W: float, cargo: Variant, t: float, paint: String, win: float, up: Vector2, base := Transform2D.IDENTITY) -> Vector2:
@@ -41,6 +42,8 @@ static func draw(ci: CanvasItem, id: String, L: float, W: float, cargo: Variant,
 			return _lab(ci, L, W, cargo, t, paint, win)
 		"zero":
 			return _zero(ci, L, W, cargo, t, paint, win)
+		"runner":
+			return runner(ci, L, W, cargo, t, paint, win, up, base)
 	return Vector2.ZERO
 
 
@@ -722,3 +725,187 @@ static func _fluff(c: Vector2, rx: float, ry: float, tuft: float, t: float) -> P
 		out.append(c + Vector2(cos(a) * rx, sin(a) * ry) * r)
 	return out
 
+
+
+## A runner's limb: two bones from `from`, the first at angle `a` and the second at `b` (both from straight
+## down, forward positive), `l1` and `l2` long. Returns [the joint, the end].
+static func _limb(from: Vector2, a: float, b: float, l1: float, l2: float) -> Array:
+	var j := from + Vector2(sin(a), cos(a)) * l1
+	return [j, j + Vector2(sin(b), cos(b)) * l2]
+
+
+static func _bone(ci: CanvasItem, a: Vector2, b: Vector2, wd: float, col: Color) -> void:
+	ci.draw_line(a, b, col, wd, true)
+	ci.draw_circle(b, wd * 0.5, col)
+
+
+## One of the runner's legs: thigh (shorts over the top of it), calf, and a shoe pointing the way the shin does.
+static func _runner_leg(ci: CanvasItem, hip: Vector2, leg: Array, u: float, skin: Color, shorts: Color, shoe: Color) -> void:
+	var knee: Vector2 = leg[0]
+	var foot: Vector2 = leg[1]
+	_bone(ci, hip, knee, u * 0.15, skin)
+	_bone(ci, hip, hip.lerp(knee, 0.45), u * 0.19, shorts)
+	_bone(ci, knee, foot, u * 0.13, skin)
+	var toe := (foot - knee).normalized().rotated(-PI * 0.5) * u * 0.17
+	ci.draw_line(foot - toe * 0.25, foot + toe, shoe, u * 0.13, true)
+	ci.draw_circle(foot + toe, u * 0.065, shoe)
+	ci.draw_line(foot - toe * 0.25 + Vector2(0, u * 0.05), foot + toe + Vector2(0, u * 0.05), Color.WHITE, u * 0.035)
+
+
+## Jess & Thomas's Ideal Runner: somebody running the way QWOP does, seen from the side and standing up the
+## screen whichever way they're headed (`up`, like the pillow tower; they face left when headed left). `run`
+## is how much they're going, 0 (stood wobbling, arms out for balance) to 1 (leaning back, knees too high,
+## arms windmilling, sweat flying). The package rides in a backpack. A paint job colours the singlet (body)
+## and the shorts and headband (cab). The win (`win`, RideWins): through the finish tape, arms up, and a
+## marathon medal drops over the head on its ribbon and shines.
+static func runner(ci: CanvasItem, L: float, W: float, cargo: Variant, t: float, paint: String, win: float, up: Vector2, base := Transform2D.IDENTITY, run := 1.0) -> Vector2:
+	var cols := _cols("runner", paint)
+	var singlet: Color = cols[0]
+	var shorts: Color = cols[1]
+	var skin := Color("f2b98c")
+	var shoe := Color("ff4d5e")
+	var u := W * 1.12
+	var right := Vector2(-up.y, up.x)
+	var facing := -1.0 if right.x < -0.2 else 1.0        # (the ride's +x, on screen: leftward or not)
+	var xf := base * Transform2D(right * facing, -up, Vector2.ZERO)
+	ci.draw_set_transform_matrix(xf)
+	var ground := u * 0.8
+	var won := win >= 0.0
+	var r := 0.0 if won else clampf(run, 0.0, 1.0)
+	var ph := t * 13.0
+	# --- The pose: every angle is from straight down, forward positive.
+	# Stood still: teetering, knees trembling, arms out like a tightrope walker.
+	var teeter := 0.24 * sin(t * 2.3) + 0.1 * sin(t * 5.9)
+	var lean := teeter
+	var th_a := 0.3 + 0.1 * sin(t * 7.0) - teeter * 0.6
+	var th_b := -0.32 + 0.1 * sin(t * 6.1 + 2.0) - teeter * 0.6
+	var ca_a := th_a - 0.35 - 0.1 * sin(t * 7.0)
+	var ca_b := th_b - 0.3
+	var ar_a := 1.45 + 0.45 * sin(t * 4.7) - teeter * 1.6
+	var ar_b := -1.45 + 0.45 * sin(t * 5.3 + 1.0) - teeter * 1.6
+	var fo_a := ar_a + 0.5 + 0.3 * sin(t * 9.0)
+	var fo_b := ar_b - 0.5 + 0.3 * sin(t * 8.0)
+	if r > 0.0:
+		# Running: leaning right back, knees up past the waist, shins flapping after them, arms going round
+		# like a windmill, none of it quite in time.
+		var wob := 0.22 * sin(ph * 0.37) + 0.12 * sin(ph * 0.83 + 1.0)
+		lean = lerpf(lean, -0.42 + wob, r)
+		th_a = lerpf(th_a, 0.55 + 1.2 * sin(ph) + wob, r)
+		th_b = lerpf(th_b, 0.55 + 1.2 * sin(ph + PI) - wob, r)
+		ca_a = lerpf(ca_a, 0.55 + 1.2 * sin(ph) - 0.25 - 1.5 * maxf(0.0, sin(ph + 1.1)), r)
+		ca_b = lerpf(ca_b, 0.55 + 1.2 * sin(ph + PI) - 0.25 - 1.5 * maxf(0.0, sin(ph + PI + 1.1)), r)
+		ar_a = lerpf(ar_a, fposmod(-ph * 0.9, TAU) - PI, r)
+		ar_b = lerpf(ar_b, fposmod(-ph * 0.9 + 2.4, TAU) - PI, r)
+		fo_a = lerpf(fo_a, fposmod(-ph * 0.9, TAU) - PI + 0.7 + 0.4 * sin(ph * 1.3), r)
+		fo_b = lerpf(fo_b, fposmod(-ph * 0.9 + 2.4, TAU) - PI + 0.7 + 0.4 * sin(ph * 1.7), r)
+	var hop := 0.0
+	if won:
+		# The finish: chest out through the tape, arms thrown up, then bouncing on the spot with the medal on.
+		var k := clampf(win / 0.18, 0.0, 1.0)
+		var pump := sin(win * 15.0) * clampf((win - 1.3) / 0.2, 0.0, 1.0)
+		lean = lerpf(0.25, -0.12, k) + 0.05 * sin(win * 9.0)
+		th_a = 0.22
+		th_b = -0.22
+		ca_a = 0.05
+		ca_b = -0.3
+		ar_a = lerpf(1.2, 2.0 + 0.2 * pump, k)
+		ar_b = lerpf(-1.2, -2.0 - 0.2 * pump, k)
+		fo_a = ar_a + 0.55
+		fo_b = ar_b - 0.55
+		hop = absf(sin(win * 7.5)) * u * 0.14 * clampf((win - 1.3) / 0.2, 0.0, 1.0)
+	# --- The bones. The lower foot is the one on the ground (so the whole body bobs, badly).
+	var la := _limb(Vector2.ZERO, th_a, ca_a, u * 0.38, u * 0.38)
+	var lb := _limb(Vector2.ZERO, th_b, ca_b, u * 0.38, u * 0.38)
+	var hip := Vector2(0, ground - u * 0.07 - maxf((la[1] as Vector2).y, (lb[1] as Vector2).y) - hop)
+	hip.y -= r * absf(sin(ph)) * u * 0.06
+	for leg in [la, lb]:
+		leg[0] += hip
+		leg[1] += hip
+	var spine := Vector2(sin(lean), -cos(lean))
+	var neck := hip + spine * u * 0.5
+	var head := neck + Vector2(sin(lean * 0.4), -cos(lean * 0.4)).rotated(0.12 * sin(t * 11.0) * r) * u * 0.27
+	var sh := neck - spine * u * 0.06
+	var aa := _limb(sh, ar_a, fo_a, u * 0.27, u * 0.25)
+	var ab := _limb(sh, ar_b, fo_b, u * 0.27, u * 0.25)
+	# --- Drawing, back to front.
+	ci.draw_set_transform_matrix(xf * Transform2D(0.0, Vector2(1.0, 0.36), 0.0, Vector2(0, ground)))
+	ci.draw_circle(Vector2.ZERO, u * (0.42 - 0.1 * hop / (u * 0.14)), Color(0, 0, 0, 0.18))
+	ci.draw_set_transform_matrix(xf)
+	if won and win < 0.75:
+		# The finish tape: across the chest, then snapped, its two ends whipping away.
+		var k := clampf((win - 0.1) / 0.65, 0.0, 1.0)
+		var chest := Vector2(u * 0.12, ground - u * 1.2)
+		var tape := Color(1, 1, 1, 1.0 - k * k)
+		for sd in [-1.0, 1.0]:
+			var a: Vector2 = chest + Vector2(sd * u * 1.05, 0) + Vector2(sd * u * 0.5, u * 0.5) * k
+			var b: Vector2 = chest + Vector2(sd * u * 0.02, 0) + Vector2(sd * u * 0.9, -u * 0.5 * sin(PI * k) + u * 0.7 * k) * k
+			ci.draw_line(a, b, tape, u * 0.09, true)
+			ci.draw_line(a.lerp(b, 0.25), a.lerp(b, 0.5), Color(shoe, tape.a), u * 0.09)
+	_bone(ci, sh, ab[0], u * 0.12, skin.darkened(0.12))
+	_bone(ci, ab[0], ab[1], u * 0.11, skin.darkened(0.12))
+	_runner_leg(ci, hip, lb, u, skin.darkened(0.12), shorts.darkened(0.15), shoe.darkened(0.15))
+	if cargo is Color:
+		# The package, in a backpack.
+		var pk := hip.lerp(neck, 0.55) - spine.rotated(PI * 0.5) * u * 0.27
+		ci.draw_set_transform_matrix(xf * Transform2D(lean, pk))
+		DrawUtil.rrect(ci, Rect2(-u * 0.2, -u * 0.2, u * 0.4, u * 0.4), Color("3a3f4b"), u * 0.08)
+		DrawUtil.package(ci, Vector2.ZERO, u * 0.32, cargo, false)
+		ci.draw_set_transform_matrix(xf)
+	# Singlet, with a race bib; shorts.
+	ci.draw_circle(hip, u * 0.17, shorts)
+	ci.draw_line(hip, hip + spine * u * 0.1, shorts, u * 0.34)
+	ci.draw_line(hip + spine * u * 0.1, neck - spine * u * 0.06, singlet, u * 0.34, true)
+	ci.draw_circle(neck - spine * u * 0.08, u * 0.17, singlet)
+	var bib := hip + spine * u * 0.28 + spine.rotated(PI * 0.5) * u * 0.05
+	ci.draw_line(bib - spine * u * 0.08, bib + spine * u * 0.08, Color.WHITE, u * 0.2)
+	ci.draw_line(bib - spine * u * 0.03, bib + spine * u * 0.03, Color("2b2f38"), u * 0.1)
+	_runner_leg(ci, hip, la, u, skin, shorts, shoe)
+	# The head: hair flying behind, a headband, one wide eye, a mouth hanging open.
+	var hr := u * 0.23
+	var gasp := 0.5 + 0.5 * sin(ph * 0.5)
+	ci.draw_circle(head + Vector2(-hr * 0.22, -hr * 0.2), hr * 1.02, Color("5a3a22"))
+	ci.draw_circle(head + Vector2(-hr * (1.0 + 0.25 * r), -hr * 0.1 + hr * 0.2 * sin(ph) * r), hr * 0.42, Color("5a3a22"))
+	ci.draw_circle(head, hr, skin)
+	ci.draw_line(head + Vector2(-hr * 0.98, -hr * 0.42), head + Vector2(hr * 0.9, -hr * 0.42), shorts.lerp(Color.WHITE, 0.15), hr * 0.3)
+	ci.draw_circle(head + Vector2(hr * 0.42, -hr * 0.02), hr * 0.3, Color.WHITE)
+	ci.draw_circle(head + Vector2(hr * 0.5, -hr * 0.02) + Vector2(sin(t * 9.0), cos(t * 7.0)) * hr * 0.08 * (0.4 + r), hr * 0.14, Color("15131a"))
+	if won:
+		ci.draw_arc(head + Vector2(hr * 0.35, hr * 0.3), hr * 0.38, 0.1, PI - 0.5, 8, Color("7a2f2a"), hr * 0.16, true)   # a grin
+	else:
+		ci.draw_circle(head + Vector2(hr * 0.5, hr * 0.52), hr * (0.14 + 0.1 * gasp * (0.5 + 0.5 * r)), Color("7a2f2a"))
+	if r > 0.5:
+		# Sweat, flying off behind.
+		for k in 2:
+			var s := fposmod(t * 2.6 + k * 0.5, 1.0)
+			ci.draw_circle(head + Vector2(-hr * (0.9 + 1.6 * s), -hr * (0.7 + 1.0 * s) + hr * 2.4 * s * s), hr * 0.14 * (1.0 - s), Color(0.55, 0.82, 1.0, 0.9))
+	_bone(ci, sh, aa[0], u * 0.12, skin)
+	_bone(ci, aa[0], aa[1], u * 0.11, skin)
+	if won and win >= 0.5:
+		# The medal: down over the head on its ribbon, a bounce as it lands on the chest, and it shines.
+		var k := clampf((win - 0.5) / 0.45, 0.0, 1.0)
+		var land := clampf((win - 0.95) / 0.3, 0.0, 1.0)
+		var rest := hip + spine * u * 0.24 + Vector2(u * 0.06, 0)
+		var m := rest + Vector2(0, -u * 2.0 * (1.0 - k * k) - u * 0.1 * sin(PI * land) * (1.0 - land))
+		var mr := u * 0.17
+		var top := m + (neck - rest)
+		for sd in [-1.0, 1.0]:
+			ci.draw_line(top + Vector2(sd * u * 0.13, 0), m, Color("3f7fd9") if sd < 0.0 else Color("e8473c"), u * 0.075, true)
+		if k >= 1.0:
+			var glow := clampf((win - 0.95) / 0.25, 0.0, 1.0) * (0.75 + 0.25 * sin(win * 12.0))
+			ci.draw_circle(m, mr * 1.5 * glow, Color(1.0, 0.9, 0.45, 0.22))
+			for j in 8:
+				var a := TAU * j / 8.0 + win * 1.6
+				var d := Vector2(cos(a), sin(a))
+				ci.draw_line(m + d * mr * 1.25, m + d * mr * (1.7 + (0.9 if j % 2 == 0 else 0.4) * glow), Color(1.0, 0.93, 0.6, 0.95 * glow), u * 0.05, true)
+		ci.draw_circle(m, mr, Color("b9861c"))
+		ci.draw_circle(m, mr * 0.8, Color("ffd24a"))
+		Icons.star(ci, m, mr * 0.55, Color("fff3c4"))
+		ci.draw_circle(m + Vector2(-mr * 0.35, -mr * 0.4), mr * 0.2, Color(1, 1, 1, 0.85))
+		if k >= 1.0:
+			# Glints popping round it.
+			for j in 3:
+				var age := fposmod(win - 0.95 - j * 0.22, 0.66) / 0.66
+				var gp: Vector2 = m + [Vector2(0.75, -0.6), Vector2(-0.8, -0.25), Vector2(0.45, 0.7)][j] * mr * 2.2
+				Icons.star(ci, gp, mr * 0.7 * sin(PI * age), Color(1, 1, 1, sin(PI * age)), win * 2.0)
+	ci.draw_set_transform_matrix(base)
+	return base.affine_inverse() * (xf * (head + Vector2(0, -hr * 0.9)))

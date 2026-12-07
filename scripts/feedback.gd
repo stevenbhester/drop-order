@@ -82,11 +82,23 @@ static func system_info() -> String:
 		"Player id: %s" % (Progress.device_id if Progress.device_id != "" else "none yet"),
 		"Engine: Godot %s" % Engine.get_version_info().get("string", ""),
 		"Progress: %d levels done, next %d; momentum %d; gas %d (+%d spare); %d Dollaroos" % [Progress.completed.size(),
-			Progress.first_incomplete(100) + 1, Progress.momentum, Progress.gas, Progress.reserve_gas, Progress.dollaroos],
+			Progress.first_incomplete(Levels.load_all().size()) + 1, Progress.momentum, Progress.gas, Progress.reserve_gas, Progress.dollaroos],
 		"Settings: steering %s, queue %s, night %s, sideways %s, colorblind %s, trail %s, hand %s" % [Progress.drive_mode,
 			Progress.stack_side, Progress.night, Progress.landscape, Progress.colorblind, Progress.trail, "left" if Progress.left_hand else "right"],
+		# What's worn, and how hard the screen is to draw right now: a slow or hot phone is usually one look on
+		# one big job, and without these there's no telling which.
+		"Wearing: ride %s, paint %s, topper %s, road trail %s; looks %s, %s, %s, %s, %s; music %s" % [_or_none(Progress.ride),
+			_or_none(Progress.paint), _or_none(Progress.topper), Progress.wake, Looks.pkg, Looks.building, Looks.queue, Looks.road, Looks.controls,
+			"on" if Progress.music else "off"],
+		"Drawing: %d fps (limit %d), %d draw calls, %d triangles, %d objects a frame" % [int(Performance.get_monitor(Performance.TIME_FPS)),
+			Engine.max_fps, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+			int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)), int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))],
 	]
 	return "\n".join(lines)
+
+
+static func _or_none(v: String) -> String:
+	return v if v != "" else "none"
 
 
 ## A screenshot, small enough to send: at most 720 wide, as a JPEG.

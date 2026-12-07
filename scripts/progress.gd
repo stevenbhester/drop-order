@@ -57,8 +57,17 @@ var night := false
 var landscape := false
 var left_hand := false
 var volume := 1.0
-## The title's theme and the background music (the Sound slider still sets how loud everything is).
+## How loud the title's theme and the background music are, 0 (off) to LOUDEST, under the Sound slider (Steven,
+## 24 Nov: "music needs its own volume slider in options, I don't like it just being a switch"). `music` is
+## whether it plays at all (music_volume above zero), for whoever only needs that.
+var music_volume := 1.0
 var music := true
+## The sliders go past 100% (Steven, 24 Nov: "Generally sound seems too high. Turn it down some overall and allow
+## it to go up to 125% with default 100 as compromise"): everything sits MASTER_TRIM_DB under where it was.
+## (It was -4 dB, and the same night: "it still feels far too loud by default. i am playing at literally 20%
+## volume on my airpods". So -12: about a third as loud as it first was, 125% still well under the old level.)
+const LOUDEST := 1.25
+const MASTER_TRIM_DB := -12.0
 var haptics := 0.7
 var stack_side := "auto"
 ## The player picked a chute spot themselves (else it's Auto), and the "your queue moved" tip's been shown.
@@ -118,9 +127,9 @@ var peek := false
 var colorblind := false
 ## The package trail: the next few packages on drones behind the van (off unless switched on).
 var trail := false
-## Option "Replay ghost path": after a restart, the last attempt's route shows faintly on the board (off
-## unless switched on).
-var ghost_path := false
+## Option "Replay ghost path": after a restart, the last attempt's route shows faintly on the board (on
+## unless switched off).
+var ghost_path := true
 ## The day the daily screen was last opened (the map's ribbon goes plain once today's has been looked at).
 var daily_seen := -1
 ## What the player wants to hear about (NotifyPrefs, after their first daily): chosen yet, and each kind.
@@ -155,6 +164,9 @@ var map_here := -1
 var skipped := {}
 ## New road hazards, buildings and rules already spotlit (Spotlight): kind -> true.
 var seen_new := {}
+## First wins on the main road since milestones came in, added up (Milestones.note): jobs, secs, hints, calls,
+## undos, restarts. Their averages go on the milestone brag (MilestoneCard).
+var tally := {}
 ## Testers > Open every zone (or --all-open): every zone open, however many packages are delivered.
 var all_open := false
 ## Headlights: how many tiles ahead of the van a route can be plotted before the van starts following.
@@ -189,6 +201,8 @@ var chests := {}
 var mega := {}
 ## Patch notes last seen from the title screen's version badge (the badge glows for a newer one).
 var seen_version := ""
+## The newest build whose "New in this build" card the player has had (Main._offer_build_notes).
+var seen_build := 0
 ## Wins in a row this session without retrying or abandoning a level. Not saved.
 var momentum := 0      # levels won in a row (see heat())
 
@@ -238,6 +252,9 @@ func _ready() -> void:
 			if Looks.is_look(Cosmetics.kind_of(id)):
 				owned[id] = true
 				set("look_" + Cosmetics.kind_of(id), id)
+		elif a.begins_with("--device-id="):
+			# Debug: be that phone for this run (to try Show my data against a copy of the records).
+			device_id = a.trim_prefix("--device-id=")
 		elif a.begins_with("--wake="):
 			# Debug: leave this trail.
 			wake = a.trim_prefix("--wake=")
@@ -305,6 +322,10 @@ func _apply_preset(preset: String) -> void:
 				daily[Daily.key(Daily.today())] = {"attempts": maxi(v, 1), "done": true, "ok": true, "time": 83.0,
 					"tries": range(1, v).map(func(i: int) -> int: return mini(5, 1 + 2 * i)),
 					"order": ["red", "blue", "blue", "yellow", "purple", "red"]}
+			"missed":
+				# Today's daily unsolved with v attempts used (6: every try spent; 5: one left).
+				daily[Daily.key(Daily.today())] = {"attempts": maxi(v, 1), "done": false, "spent": 312.0, "reach": 3 if v >= Daily.MAX_TRIES else 0,
+					"tries": range(1, v).map(func(i: int) -> int: return 1 + (i * 3) % 5)}
 			"seen":
 				# seen:1 (today's daily screen already opened: the map's ribbon goes plain).
 				if v > 0:
@@ -388,8 +409,9 @@ func _load() -> void:
 	night = bool(d.get("night", false))
 	landscape = bool(d.get("landscape", false))
 	left_hand = bool(d.get("left_hand", false))
-	volume = clampf(float(d.get("volume", 1.0)), 0.0, 1.0)
-	music = bool(d.get("music", true))
+	volume = clampf(float(d.get("volume", 1.0)), 0.0, LOUDEST)
+	music_volume = clampf(float(d.get("music_volume", 1.0 if bool(d.get("music", true)) else 0.0)), 0.0, LOUDEST)
+	music = music_volume > 0.001
 	haptics = clampf(float(d.get("haptics", 0.7)), 0.0, 1.0)
 	stack_side = str(d.get("stack_side", "auto"))
 	# Saves from before Auto had "left" as the default: only a choice made since counts.
@@ -433,7 +455,8 @@ func _load() -> void:
 	colorblind = bool(d.get("colorblind", false))
 	# Saves from before 0.7 build 15 had the trail on by default: it starts off once for everyone.
 	trail = bool(d.get("trail", false)) and int(d.get("prefs_v", 0)) >= 1
-	ghost_path = bool(d.get("ghost_path", false))
+	# Saves from before 0.7b build 36 had the ghost path off by default: it comes on once for everyone.
+	ghost_path = bool(d.get("ghost_path", true)) or int(d.get("prefs_v", 0)) < 2
 	hoardly_ads = bool(d.get("hoardly_ads", true))
 	notify_chosen = bool(d.get("notify_chosen", false))
 	daily_seen = int(d.get("daily_seen", -1))
@@ -495,6 +518,8 @@ func _load() -> void:
 		for k in mg:
 			mega[str(k)] = int(mg[k])
 	seen_version = str(d.get("seen_version", ""))
+	seen_build = int(d.get("seen_build", 0))
+	tally = d.get("tally", {}) if d.get("tally", {}) is Dictionary else {}
 
 
 func _save() -> void:
@@ -502,14 +527,14 @@ func _save() -> void:
 		return
 	var f := FileAccess.open(save_path(), FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"levels_v": 4, "prefs_v": 1, "completed": completed.keys(), "gas": gas, "gas_t": gas_t,
+		f.store_string(JSON.stringify({"levels_v": 4, "prefs_v": 2, "completed": completed.keys(), "gas": gas, "gas_t": gas_t,
 			"undo_bank": undo_bank, "dollaroos": dollaroos, "owned": owned.keys(), "paint": paint, "topper": topper, "ride": ride,
 			"daily": daily, "best_streak": best_streak, "drive_mode": drive_mode,
-			"night": night, "landscape": landscape, "left_hand": left_hand, "volume": volume, "music": music, "haptics": haptics,
+			"night": night, "landscape": landscape, "left_hand": left_hand, "volume": volume, "music": music, "music_volume": music_volume, "haptics": haptics,
 			"stack_side": stack_side, "stack_chosen": stack_chosen, "queue_moved_seen": queue_moved_seen, "last_auto_side": last_auto_side, "oneway_levels": oneway_levels.keys(), "symbol_tip_seen": symbol_tip_seen, "exit_tip_seen": exit_tip_seen, "unlimited_hints": unlimited_hints, "wake": wake, "hint_tips": hint_tips, "hint_ad_watched": hint_ad_watched,
-			"hints": hints, "radio": radio, "changes_note": changes_note, "rush_held": rush_held, "rush_secs": rush_secs, "rush_full": rush_full, "side_bonus_day": side_bonus_day, "speed_best": speed_best, "peek": peek, "seen_version": seen_version,
+			"hints": hints, "radio": radio, "changes_note": changes_note, "rush_held": rush_held, "rush_secs": rush_secs, "rush_full": rush_full, "side_bonus_day": side_bonus_day, "speed_best": speed_best, "peek": peek, "seen_version": seen_version, "seen_build": seen_build,
 			"colorblind": colorblind, "trail": trail, "ghost_path": ghost_path, "hoardly_ads": hoardly_ads, "notify_chosen": notify_chosen, "notify_after": notify_after, "daily_seen": daily_seen, "notify_updates": notify_updates, "notify_streak": notify_streak, "notify_fresh": notify_fresh, "rate_levels": rate_levels, "play_stats": play_stats, "device_id": device_id, "rate_asked": rate_asked, "skipped": skipped.keys(), "seen_new": seen_new, "all_open": all_open, "headlights": foresight, "look_package": look_package, "look_building": look_building, "look_queue": look_queue, "look_road": look_road, "look_controls": look_controls, "side_done": side_done, "chests": chests.keys(), "keys": keys, "og_done": og_done.keys(), "keys_found": keys_found.keys(), "sides_unlocked": sides_unlocked.keys(), "level_fp": _fp_out(),
-			"mega": mega, "jets": jets, "checkpoints": checkpoints.keys(), "ads_seen": ads_seen, "gate_ads": gate_ads, "recent_ads": recent_ads, "licensed": licensed}))
+			"mega": mega, "jets": jets, "checkpoints": checkpoints.keys(), "ads_seen": ads_seen, "gate_ads": gate_ads, "recent_ads": recent_ads, "licensed": licensed, "tally": tally}))
 
 
 func _now() -> float:
@@ -556,6 +581,14 @@ func mark_complete(n: int, fp := 0) -> int:
 	_save()
 	changed.emit()
 	return pay
+
+
+## A main-road job won for the first time: its numbers go in the tally (Milestones.note).
+func add_tally(add: Dictionary) -> void:
+	tally["jobs"] = float(tally.get("jobs", 0.0)) + 1.0
+	for k in add:
+		tally[k] = float(tally.get(k, 0.0)) + float(add[k])
+	_save()
 
 
 ## An OG 100 level won (its packages count; no Dollaroos, no keys).
@@ -635,6 +668,7 @@ func reset() -> void:
 	completed.clear()
 	skipped.clear()
 	seen_new.clear()
+	tally = {}
 	gas = MAX_GAS
 	gas_t = 0.0
 	undo_bank = 0
@@ -891,7 +925,7 @@ func owns(id: String) -> bool:
 		return true                 # (shelved, and nobody has to find them: they're all theirs when they're back)
 	if Cosmetics.by_count(id):
 		return owned.has(id) or (Cosmetics.need_for(id) >= 0 and delivered() >= Cosmetics.need_for(id))
-	return id == "classic" or owned.has(id)
+	return id == "classic" or id in Cosmetics.FREE or owned.has(id)
 
 
 ## Adds a cosmetic found on the road. True if it's new. It isn't worn until the player chooses to
@@ -946,6 +980,8 @@ func set_option(key: String, value: Variant) -> void:
 	set(key, value)
 	if key == "volume":
 		apply_volume()
+	elif key == "music_volume":
+		music = music_volume > 0.001
 	elif key == "colorblind":
 		DrawUtil.bold_marks = colorblind
 	_save()
@@ -1042,6 +1078,18 @@ static func light_name(n: int) -> String:
 ## finish (Game._win, JetsCard). Anyone past it without them gets a present with a bow, theirs to tap
 ## open whenever they notice it. Left unopened long enough, the game opens it for them (Game._jets_push).
 const JETS_FROM := 12              # (beating job 11 hands them over: Game._win)
+## The first job with tire armor (one bash over torn-up road a job). It comes out of a chest that opens by
+## itself just past the checkpoint into that job's zone (LevelSelect._armor_chest).
+const ARMOR_FROM := 101
+
+
+func has_armor() -> bool:
+	return seen_new.has("armor")
+
+
+func grant_armor() -> void:
+	seen_new["armor"] = true
+	set_option("seen_new", seen_new)
 ## The seen_new key for the gas explainer (GasExplainer). "gas2": the prices changed (a tank no longer makes
 ## hints unlimited: it buys one), so players who saw the old card see the new one once.
 const GAS_SEEN := "gas2"
@@ -1290,9 +1338,21 @@ func see_version(v: String) -> void:
 		_save()
 
 
+## The "New in this build" card for build `b` has been shown.
+func see_build(b: int) -> void:
+	if seen_build < b:
+		seen_build = b
+		_save()
+
+
 func apply_volume() -> void:
-	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)) + MASTER_TRIM_DB)
 	AudioServer.set_bus_mute(0, volume <= 0.001)
+
+
+## The music's own level, in dB (on top of each tune's own): the Music slider.
+func music_db() -> float:
+	return linear_to_db(maxf(music_volume, 0.0001))
 
 
 func wear(id: String) -> void:
@@ -1320,13 +1380,16 @@ func daily_record(day: int) -> Dictionary:
 
 ## Another go at today's puzzle (the first start, or a redo). The try before it is filed under "tries":
 ## how far it got (for the share, Daily.rows). False (and nothing counted) once Daily.MAX_TRIES are spent.
-func daily_attempt(day: int) -> bool:
+## `late`: started from the archive after its day had gone (Daily.late: never in the streak, never sent).
+func daily_attempt(day: int, late := false) -> bool:
 	var k := Daily.key(day)
 	var r: Dictionary = daily.get(k, {"attempts": 0, "done": false})
 	if r.get("done", false):
 		return true
 	if Daily.out_of_tries(r):
 		return false
+	if late:
+		r["late"] = true
 	if int(r.get("attempts", 0)) > 0:
 		var tries: Array = r.get("tries", [])
 		tries.append(int(r.get("reach", 0)))
@@ -1416,11 +1479,12 @@ func daily_done(day: int, secs: float, order: Array, extra := {}) -> void:
 	r.erase("reach")
 	if notify_after < 0:
 		notify_after = completed.size() + NotifyPrefs.LEVELS_LATER
-	r["clock"] = Notify.now_minutes()   # local time of day it was solved: tomorrow's reminder comes then
+	if not Daily.late(r):
+		r["clock"] = Notify.now_minutes()   # local time of day it was solved: tomorrow's reminder comes then
 	for key in extra:
 		r[key] = extra[key]
 	daily[k] = r
-	best_streak = maxi(best_streak, streak(day))
+	best_streak = maxi(best_streak, streak(day))     # (an archive day's is 0: streak skips late ones)
 	var prior := []
 	for other in daily:
 		if other != k and daily[other] is Dictionary and daily[other].has("score"):
@@ -1444,7 +1508,7 @@ func streak(today: int) -> int:
 			return 0
 		day = today - 1
 	var n := 0
-	while daily_record(day).get("done", false):
+	while daily_record(day).get("done", false) and not Daily.late(daily_record(day)):     # (archive wins don't count)
 		n += 1
 		day -= 1
 	return n

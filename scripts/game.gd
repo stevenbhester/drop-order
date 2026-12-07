@@ -29,6 +29,7 @@ signal level_requested(index: int)   # go to a level (Next): Main charges gas if
 signal next_requested(from: int, to: int)
 signal retry_requested(index: int)   # the same level again (free)
 signal daily_menu_requested
+signal practice_requested            # See the solve, on a daily every try was spent on
 ## After the daily: back to the map, the card up for the job the van's at.
 signal work_requested
 signal segment_finished
@@ -69,6 +70,8 @@ static var last_attempt := {}
 ## An OG 100 level (the old levels, played for fun from the title once everything's beaten): free, and
 ## nothing about it is saved but "won here". Main sets it before setup().
 var og := false
+## A Test track job (levels/lab.json: prototype rules). Played like an OG level (`og` is set too).
+var lab := false
 var replay_ghost: ReplayGhost
 var total := 0
 var solve_info := {}
@@ -174,6 +177,7 @@ var rating_card: RatingCard
 var melt_clock: MeltClock
 ## "Skip for now": offered on a level that's been a struggle (see _skip_tick).
 var exit_ribbon: ExitRibbon          # the way out, top left: Give up, and the jump jets
+var _shuts := 0                      # pickups left shut by a fragile package this job (the first two say why)
 var _refusals := 0                   # "Not NEXT yet!"s said this try (the early jobs)
 var _jets_tipped := false            # this job's "you look stuck: jump jets" nudge has been given
 ## For the level's stats: after each segment driven, could the level still be won? (Undo takes one back.)
@@ -186,6 +190,11 @@ var bar: HBoxContainer
 var momentum_ctl: Control
 ## Set for the daily puzzle: the day it's for (else -1).
 var daily_day := -1
+## A daily played again after every try was spent ("See the solve" on its card: DailyScore): hints, calls and
+## undos are all free and unlimited, and nothing about the day changes (no tries, clock, score, streak or
+## results sent). Main._start_daily sets it.
+var practice := false
+var _daily_time_banked := false      # the last try's seconds are on the day's record already (_daily_missed)
 ## A side challenge (SideRoads): its definition, or empty for a normal level. Its `twist` changes the rules.
 var side := {}
 var _fogged := false
@@ -209,6 +218,13 @@ var speed_elapsed := 0.0
 ## Seconds spent playing, from the first touch to the win (menus and the ad don't count).
 var play_time := 0.0
 var timing := false
+## Seconds this job has been open, for the win card's TIME: thinking, dead ends and every restart count;
+## cards, menus and the app being put away don't. A restart (and a mega route's next part) makes a new Game,
+## so it lives here; opening a job any other way starts it from nothing (_open_keep).
+static var _open_secs := 0.0
+static var _open_keep := false
+static var _open_owner := 0       # the newest Game's id: the one a restart replaces stops counting at once
+var _away := false               # the app's in the background, or isn't the one in front
 ## Colours delivered so far, in order (for the daily share card).
 var deliveries: Array = []
 var gift_taken := false
@@ -299,6 +315,10 @@ func setup(lvl: LevelData, idx: int, count: int, solved: Dictionary) -> void:
 
 
 func _ready() -> void:
+	if not _open_keep:
+		_open_secs = 0.0
+	_open_keep = false
+	_open_owner = get_instance_id()
 	dpad_mode = Progress.drive_mode == "dpad" or OS.get_cmdline_user_args().has("--dpad")
 	sim_state = Sim.new_state(level)
 	route = [level.start]
@@ -329,6 +349,8 @@ func _ready() -> void:
 			timing = true          # (the daily's clock runs from the moment it loads, thinking time too)
 			_daily_rules.call_deferred()
 		_spotlight_new.call_deferred()
+	elif lab:
+		_spotlight_new.call_deferred()      # (the Test track's rules are new to everyone)
 	_lights_intro.call_deferred()
 	_queue_tips()
 	_line_lesson.call_deferred()
@@ -418,7 +440,7 @@ func _strict_side() -> bool:
 
 ## The daily is played on wits alone: no hints (undos are fine).
 func _no_hints() -> bool:
-	return daily_day >= 0
+	return daily_day >= 0 and not practice
 
 
 func _speedrun() -> bool:
@@ -451,7 +473,9 @@ func _part_done() -> void:
 		Sfx.play("whoosh", 1.1, -6.0))
 	tw.tween_property(van, "position", van.position + Vector2(dir) * board.tile * 1.6, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_interval(0.15)
-	tw.tween_callback(func(): part_finished.emit(dir))
+	tw.tween_callback(func():
+		_open_keep = true
+		part_finished.emit(dir))
 
 
 ## A side challenge starts: its intro (until it's been beaten), the clock for "melt", the fog countdown.
@@ -596,8 +620,8 @@ func _symbol_at(t: Vector2i) -> Dictionary:
 		var sd = level.shops[k]
 		if sd.pos == t:
 			var left: int = sd.count - int(sim_state["picked"][k])
-			var kind := "pickup_done" if left <= 0 else ("warehouse" if left > 1 else "pickup")
-			return {"kind": kind, "color": Palette.pkg(sd.color), "name": _color_word(sd.color), "count": left, "at": at}
+			var kind := "pickup_done" if left <= 0 else ("warehouse" if left > 1 else ("fragile" if LevelData.is_fragile(sd.color) else "pickup"))
+			return {"kind": kind, "color": Palette.pkg(sd.color), "name": _color_word(LevelData.base(sd.color)), "count": left, "at": at}
 	if level.works.has(t):
 		return {"kind": "works", "count": maxi(int(level.works[t]) - Sim.delivered_count(sim_state), 0), "at": at}
 	if level.ice.has(t):
@@ -610,6 +634,14 @@ func _symbol_at(t: Vector2i) -> Dictionary:
 		return {"kind": "gate", "color": Palette.pkg(level.gates[t]), "name": _color_word(level.gates[t]), "at": at}
 	if level.hubs.has(t):
 		return {"kind": "hub", "at": at}
+	if level.flips.has(t):
+		return {"kind": "tipper", "at": at}
+	if level.limits.has(t):
+		return {"kind": "weigh", "count": int(level.limits[t]), "at": at}
+	if level.rings.has(t):
+		return {"kind": "ring", "at": at}
+	if level.rubble.has(t):
+		return {"kind": "rubble", "name": "ready" if int(sim_state.get("armor", 0)) > 0 else "spent", "at": at}
 	if level.has_exit() and t == level.exit:
 		return {"kind": "exit", "at": at}
 	if level.return_depot and t == level.start and route.size() > 1:
@@ -617,13 +649,15 @@ func _symbol_at(t: Vector2i) -> Dictionary:
 	if board.gift and not gift_taken and t == level.gift:
 		return {"kind": "key" if level.gift_item == "key" else "gift", "at": at}
 	if level.no_revisit and route.size() > 1 and t != route.back() and route.has(t):
-		return {"kind": "wreck", "at": at}
+		# (With tire armor: count 2, and whether the bash is still there to be used on it.)
+		return {"kind": "wreck", "count": 2 if level.armor > 0 else 1, "name": "ready" if int(sim_state.get("armor", 0)) > 0 else "spent", "at": at}
 	return {}
 
 
 ## A colour's name for the explainer (with its package class, so it reads without colour too).
 func _color_word(c: String) -> String:
 	var cls := {"red": "gift", "yellow": "biohazard", "blue": "caution", "purple": "mystery", "green": "organic", "orange": "hot"}
+	c = LevelData.base(c)
 	return "%s (%s)" % [c, cls.get(c, "")] if Progress.colorblind else c
 
 
@@ -744,6 +778,11 @@ func _last_try_flash() -> void:
 
 ## The first daily: how the daily works (DailyRules), once, before anything else.
 func _daily_rules() -> void:
+	if practice:
+		_tips.append({"text": "Practice: hints and calls are free.\nToday's result stays as it is.",
+			"target": func(): return hint_button.get_global_rect().get_center() + Vector2(0, -60),
+			"tap": false})
+		return
 	if Progress.auto and not OS.get_cmdline_user_args().has("--daily-rules"):
 		return
 	if Progress.seen_new.has("daily_rules"):
@@ -789,14 +828,38 @@ func _show_daily_rules(again := true) -> void:
 
 
 func _spotlight_new() -> void:
+	if level.armor > 0 and not Progress.has_armor() and (not Progress.auto or OS.get_cmdline_user_args().has("--spotlight")):
+		# A job with tire armor opened without its chest ever having been (the map opens it just past the
+		# checkpoint: LevelSelect._armor_chest; this is a job started some other way): its card first, then
+		# whatever else is new here.
+		while _busy_modal():
+			await get_tree().process_frame
+			if not is_inside_tree():
+				return
+		Progress.grant_armor()
+		var ac := ArmorCard.new()
+		modal = ac
+		_overlay(ac)
+		ac.closed.connect(func():
+			if modal == ac:
+				modal = null
+			if is_inside_tree():
+				_spotlight_new.call_deferred())
+		return
 	var k := Spotlight.new_kind(level, daily_day >= 0)
 	if k == "" or (Progress.auto and not OS.get_cmdline_user_args().has("--spotlight")):
 		return
-	while _busy_modal():
-		await get_tree().process_frame
+	# (Wait for any other card, then a beat; another card may have come up in that beat, so wait again.)
+	while true:
+		while _busy_modal():
+			await get_tree().process_frame
+			if not is_inside_tree():
+				return
+		await get_tree().create_timer(0.35).timeout
 		if not is_inside_tree():
 			return
-	await get_tree().create_timer(0.35).timeout
+		if not _busy_modal():
+			break
 	var sp := Spotlight.new()
 	sp.kind = k
 	sp.in_daily = daily_day >= 0
@@ -810,6 +873,8 @@ func _spotlight_new() -> void:
 				if (sd.count > 1) == (k == "warehouse"):
 					cname = sd.color
 					break
+		"weigh":
+			sp.count = int(level.limits.values()[0])
 		"multi":
 			# One house: the picture, the number in the words and the lit house are all that one.
 			for hd in level.houses:
@@ -1018,6 +1083,7 @@ func _process(delta: float) -> void:
 	_limits_tick(delta)
 	_dispatch_tick()
 	_call_nudge_tick(delta)
+	_armor_nudge_tick(delta)
 	_verdict_tick()
 	_guide_tick()
 	_detour_tick()
@@ -1040,6 +1106,8 @@ func _process(delta: float) -> void:
 		convoy.set_colors(stack_view.colors)
 	if timing and state != State.WON and not _busy_modal():
 		play_time += delta
+	if state != State.WON and not _busy_modal() and not _away and _open_owner == get_instance_id():
+		_open_secs += minf(delta, 0.5 * maxf(1.0, Engine.time_scale))     # (a frame after a long sleep isn't playing)
 	if state != State.IDLE or _busy_modal():
 		_beat = 0.8
 		return
@@ -1050,7 +1118,7 @@ func _process(delta: float) -> void:
 	var top := Sim.top_color(level, sim_state)
 	var any := false
 	for h in level.houses.size():
-		if level.houses[h].color == top and sim_state["fills"][h] < level.houses[h].order:
+		if LevelData.fits(top, level.houses[h].color) and sim_state["fills"][h] < level.houses[h].order:
 			board.house_nodes[h].hop()
 			any = true
 	if any:
@@ -1348,8 +1416,12 @@ func _build_ui() -> void:
 	bar.add_child(mid)
 	level_label = Label.new()
 	level_label.text = "Job %d" % level.number if daily_day < 0 else "Daily #%d" % Daily.number(daily_day)
+	if practice:
+		level_label.text += " · practice"
 	if og:
 		level_label.text = "OG %d" % level.number
+	if lab:
+		level_label.text = level.title if level.title != "" else "Test %d" % level.number
 	if not side.is_empty():
 		level_label.text = str(side.get("title", "Detour"))
 	level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1452,7 +1524,7 @@ func _build_ui() -> void:
 	# The helpers you carry and gas buys more of (Hint, in gold: the dear one; the Radio, where there is one),
 	# then the pump, then the two that are always free (Undo, Retry): the pump stands in the middle between them.
 	hint_button = _action("bulb", "Hint", _on_hint_pressed)
-	if daily_day >= 0:
+	if _no_hints():
 		# No hints on the daily, so their slot (the bar never moves) brings back how the daily works.
 		hint_button.label = "Rules"
 		hint_button.icon_name = "calendar"
@@ -1472,7 +1544,7 @@ func _build_ui() -> void:
 	actions.add_child(_pump_gap)
 	undo_button = _action("undo", "Undo", _on_undo_pressed)
 	retry_button = _action("retry", "Retry", _on_retry_pressed)
-	if daily_day >= 0:
+	if daily_day >= 0 and not practice:
 		# The daily: tries left today on Retry (Daily.MAX_TRIES; this one's already counted).
 		var r := Progress.daily_record(daily_day)
 		if not r.get("done", false):
@@ -1918,7 +1990,7 @@ func _point_out(color_name: String) -> void:
 	Sfx.play("tick", 1.2, -4)
 	Sfx.haptic(6, 1.0, "game:_point_out")
 	for h in level.houses.size():
-		if level.houses[h].color == color_name and sim_state["fills"][h] < level.houses[h].order:
+		if LevelData.fits(color_name, level.houses[h].color) and sim_state["fills"][h] < level.houses[h].order:
 			var house: House = board.house_nodes[h]
 			house.hop()
 			fx.ring(house.base_pos + Vector2(0, -board.tile * 0.3), Palette.pkg(color_name), board.tile * 0.6)
@@ -2095,6 +2167,14 @@ func _unblock() -> void:
 ## being planned, or right now if none is) show a little parcel; houses the plan will fill show a ghost tick.
 func _refresh_tags() -> void:
 	board.update_works(Sim.delivered_count(sim_state))
+	var plan_end: Dictionary = seg_states.back() if (state == State.DRAWING and not seg_states.is_empty()) else sim_state
+	if not board.kit_nodes.is_empty():
+		# (A weigh bridge is judged by the load at the end of the plan, like a gate.)
+		board.update_kit(plan_end["stack"].size())
+	if level.armor > 0:
+		# The tire armor: glowing while its bash is ready, flickering while the plan being drawn spends it.
+		van.armor = int(sim_state.get("armor", 0))
+		van.armor_pending = int(plan_end.get("armor", 0)) < int(sim_state.get("armor", 0))
 	if board.exit_zone:
 		board.exit_zone.open = Sim.all_delivered(level, sim_state)
 	var st: Dictionary = seg_states.back() if (state == State.DRAWING and not seg_states.is_empty()) else sim_state
@@ -2115,7 +2195,7 @@ func _refresh_tags() -> void:
 		var need: int = level.houses[h].order - st["fills"][h]
 		house.ghost_done = need <= 0 and sim_state["fills"][h] < level.houses[h].order
 		var was: bool = house.next_up
-		house.next_up = need > 0 and top != "" and level.houses[h].color == top
+		house.next_up = need > 0 and top != "" and LevelData.fits(top, level.houses[h].color)
 		if house.next_up and not was and state == State.DRAWING:
 			house.hop()
 
@@ -2697,6 +2777,8 @@ func _handoff_time(events: Array) -> float:
 		match ev["type"]:
 			"swap":
 				cursor += 0.14
+			"flip":
+				cursor += 0.3
 			"deliver", "park":
 				done = maxf(done, cursor + DROP_TIME)
 				cursor += 0.08
@@ -2798,7 +2880,7 @@ func _arrive(k: int) -> bool:
 	# so (the rule, shown where it bites), a couple of times a try.
 	if level.number <= 5 and _refusals < 2 and not Progress.auto and side.is_empty() and daily_day < 0 and not og and not sim_state["stack"].is_empty():
 		for h in level.adjacent_houses.get(tile, []):
-			if int(sim_state["fills"][h]) < int(level.houses[h].order) and str(level.houses[h].color) != Sim.top_color(level, sim_state) \
+			if int(sim_state["fills"][h]) < int(level.houses[h].order) and not LevelData.fits(Sim.top_color(level, sim_state), str(level.houses[h].color)) \
 					and not res["events"].any(func(ev): return ev["type"] == "deliver" and int(ev["house"]) == int(h)):
 				_refusals += 1
 				var house: House = board.house_nodes[h]
@@ -2841,9 +2923,16 @@ func _show_events(res: Dictionary, tile: Vector2i) -> void:
 				_at(t, _if_current.bind(gen, _show_swap.bind(tile, stack_view.preview)))
 				_vis_cursor = t + 0.14
 				_effects_end = maxf(_effects_end, t + 0.3)
+			"flip":
+				_at(t, _if_current.bind(gen, _show_flip.bind(tile, stack_view.preview)))
+				_vis_cursor = t + 0.3
+				_effects_end = maxf(_effects_end, t + 0.45)
+			"bash":
+				_at(t, _if_current.bind(gen, _show_bash.bind(tile)))
+				_effects_end = maxf(_effects_end, t + 0.3)
 			"deliver":
 				deliveries.append(level.houses[ev["house"]].color)
-				if daily_day >= 0:
+				if daily_day >= 0 and not practice:
 					Progress.daily_reached(daily_day, deliveries.size())
 				_at(t, _if_current.bind(gen, _launch_package.bind(ev["house"], combo, stack_view.preview)))
 				combo += 1
@@ -2861,6 +2950,23 @@ func _show_events(res: Dictionary, tile: Vector2i) -> void:
 				_at(t, _if_current.bind(gen, _unpark_package.bind(int(ev["locker"]), str(ev["color"]), stack_view.preview)))
 				_vis_cursor = t + FLY_TIME + 0.02
 				_effects_end = maxf(_effects_end, t + FLY_TIME + 0.04)
+			"shut":
+				_at(t, _if_current.bind(gen, _show_shut.bind(int(ev["shop"]))))
+				_effects_end = maxf(_effects_end, t + 0.35)
+
+
+## A pickup the van passed with something fragile on top: it stays shut (Sim: nothing's loaded on that).
+## It shakes its head, the chute nods, and the first couple of times a job it says why.
+func _show_shut(k: int) -> void:
+	if k < 0 or k >= board.shop_nodes.size():
+		return
+	var shop: Shop = board.shop_nodes[k]
+	shop.shut()
+	stack_view.nod()
+	Sfx.play("bonk", 1.25, -10.0)
+	_shuts += 1
+	if _shuts <= 2:
+		fx.say(shop.base_pos + Vector2(0, -board.tile * 0.6), "Fragile on top!", PackageBox.FRAGILE_INK, int(board.tile * 0.24))
 
 
 ## Runs an event's animation unless an undo has come since it was set off (it'd play over the rewound board).
@@ -2896,6 +3002,45 @@ func _show_swap(tile: Vector2i, was_preview := false) -> void:
 	van.squash()
 	Sfx.play("swap")
 	Sfx.haptic(14, 1.0, "game:_show_swap")
+
+
+## A tipper: the whole load turns over in the chute.
+func _show_flip(tile: Vector2i, was_preview := false) -> void:
+	_land_parcels()
+	if not _resync_preview(was_preview):
+		stack_view.flip()
+		van.set_top(stack_view.top_color())
+	if board.kit_nodes.has(tile):
+		board.kit_nodes[tile].kick()
+	van.squash()
+	Sfx.play("swap", 0.8)
+	Sfx.haptic(18, 1.0, "game:_show_flip")
+
+
+## The tire armor's bash: the van drives over torn-up road (its own, or road wrecked before it came), once.
+func _show_bash(tile: Vector2i) -> void:
+	var at := board.center(tile)
+	van.armor = int(sim_state.get("armor", 0))
+	van.armor_pending = false
+	# Slabs and sparks thrown out, two shock rings, the word, and the van rearing up and slamming down;
+	# then a second, smaller scatter as the rubble lands.
+	fx.burst(at, Wreckage.SLAB, 16, board.tile * 3.4, board.tile * 0.17)
+	fx.burst(at, Wreckage.SLAB_TOP, 10, board.tile * 2.2, board.tile * 0.12)
+	fx.burst(at, Color("ffc53d"), 18, board.tile * 4.2, board.tile * 0.08)
+	fx.burst(at, Color.WHITE, 8, board.tile * 5.0, board.tile * 0.05)
+	fx.ring(at, Palette.STAR_GOLD, board.tile * 0.9)
+	fx.say(at + Vector2(0, -board.tile * 0.5), "BASH!", Color("b9810a"), int(board.tile * 0.46))
+	Sfx.play("thunk", 0.8, 2.0)
+	Sfx.play("crunch", 0.65, 0.0)
+	Sfx.play("slam", 1.1, -5.0)
+	van.bash()
+	Sfx.haptic(40, 1.0, "game:_show_bash")
+	var tw := create_tween()
+	tw.tween_interval(0.12)
+	tw.tween_callback(func():
+		fx.ring(at, Color("fff3c4"), board.tile * 1.4)
+		fx.burst(at, Wreckage.DUST, 10, board.tile * 1.6, board.tile * 0.14)
+		Sfx.play("crunch", 1.2, -6.0))
 
 
 ## A delivery: the next package drops out of the chute's mouth into the van, then flies on to the house.
@@ -3043,8 +3188,11 @@ func _auto_continue() -> void:
 	if rest.size() >= 2 and state == State.IDLE:
 		drive_tiles(rest)
 	else:
-		if state == State.IDLE and Sim.is_won(level, sim_state, route):
-			await get_tree().create_timer(0.3).timeout      # (the win's on its way)
+		# (The win's on its way: a locker's package still has to land when the route ends on a locker.)
+		var waited := 0.0
+		while state == State.IDLE and Sim.is_won(level, sim_state, route) and waited < 4.0 and is_inside_tree():
+			await get_tree().create_timer(0.1).timeout
+			waited += 0.1
 		segment_finished.emit.call_deferred()      # (a frame on: whoever called drive_tiles is waiting by then)
 
 
@@ -3156,6 +3304,8 @@ func _drop(t: float, pkg: PackageBox, from: Vector2, out: Vector2, shrink: float
 func _make_flyer(color_name: String, at: Vector2) -> PackageBox:
 	var pkg := PackageBox.new()
 	pkg.color = Palette.pkg(color_name)
+	pkg.color2 = Palette.pkg2(color_name)
+	pkg.fragile = LevelData.is_fragile(color_name)
 	pkg.size = board.tile * 0.26
 	pkg.aspect = StackView.ASPECT
 	pkg.position = at
@@ -3430,7 +3580,10 @@ func _hold_down(kind: String) -> void:
 	# (The fuel runs to the button the can's for.)
 	line.buttons = [hint_button] if kind == "hint" else ([radio_button] if kind == "radio" else [undo_button])
 	line.filled.connect(func():
-		_gas_held = kind
+		# (Still held: the release that follows isn't another press. A tap that started it has long let go.)
+		var held_btn: JuicyButton = hint_button if kind == "hint" else (radio_button if kind == "radio" else undo_button)
+		if held_btn != null and held_btn.button_pressed:
+			_gas_held = kind
 		_paid_call(kind, _on_radio_pressed if kind == "radio" else (_on_hint_pressed if kind == "hint" else _on_undo_pressed)))
 	_gas_line = line
 	_ui_root.add_child(line)
@@ -3441,9 +3594,16 @@ func _hold_up() -> void:
 	_undo_hold = -1.0
 	_undo_streak = 0
 	_rush_hold = ""
-	if is_instance_valid(_gas_line) and not _gas_line.is_full():
+	# A can for a hint or for calls is bought with a tap: once the line's started it runs on by itself (the
+	# juice still pours from the tank into the button). Only Undo's can still wants the hold.
+	if is_instance_valid(_gas_line) and not _gas_line.is_full() and not _line_buys():
 		_gas_line.let_go()
 	(func(): _gas_held = "").call_deferred()
+
+
+## Is the fuel line that's running one a tap alone pays for (a hint's, or the Call button's)?
+func _line_buys() -> bool:
+	return is_instance_valid(_gas_line) and (_gas_line.buttons == [hint_button] or (radio_button != null and _gas_line.buttons == [radio_button]))
 
 
 ## Undo, held: once the hold's long enough it undoes, then again and again while it's held, the waits
@@ -3465,6 +3625,50 @@ func _undo_hold_tick(delta: float) -> void:
 	_undo_streak += 1
 	_gas_held = "undo"
 	undo()
+
+
+# ---------------------------------------------------------------- job 101: a nudge toward the bash
+
+## Job 101 is the first with tire armor, and its card is easy to tap straight through. So the job itself
+## says it, quickly, the moment there's any sign of not knowing: stopped where the way on is across torn-up
+## road (a tip on that very tile, in under a second), stopped anywhere else for a couple of seconds, or at a
+## dead end (at once). Once per place stopped, for as long as the bash is unspent.
+var _bought_now := false          # a hint or calls just bought with a can are being used straight away
+var _an_n := -1
+var _an_t := 0.0
+var _an_tile := NOWHERE
+var _an_done := -1
+
+func _armor_nudge_tick(delta: float) -> void:
+	if level.number != Progress.ARMOR_FROM or not side.is_empty() or daily_day >= 0 or og or lab or int(sim_state.get("armor", 0)) <= 0:
+		return
+	if Progress.auto and not OS.get_cmdline_user_args().has("--armor-nudge"):
+		return
+	if not (state == State.IDLE or state == State.FAILED) or _busy_modal() or (_tip != null and is_instance_valid(_tip)):
+		_an_t = 0.0
+		return
+	if route.size() != _an_n:
+		_an_n = route.size()
+		_an_t = 0.0
+		_an_tile = NOWHERE
+		var path := Solver.solve_from(level, route, sim_state, 40000)
+		if path.size() >= 2 and Sim.crossing(level, route, path[1]):
+			_an_tile = path[1]
+	_an_t += delta
+	var wait := 0.7 if _an_tile != NOWHERE else (0.5 if state == State.FAILED else (3.0 if route.size() <= 1 else 2.0))
+	if _an_t < wait or _an_done == route.size():
+		return
+	_an_done = route.size()
+	var at := _an_tile
+	if at != NOWHERE:
+		_show_tip({"text": "Bash through here!\nYour armor crosses torn-up road.", "target": func(): return board.get_global_transform_with_canvas() * board.center(at), "tap": true})
+		# (On the far side of the tile from the van, so the bubble doesn't sit on it.)
+		if is_instance_valid(_tip):
+			_tip.below = at.y >= route.back().y
+			_tip.above = not _tip.below
+	else:
+		var words := "Tire armor: once a job,\nbash across torn-up road." if route.size() <= 1 else "Stuck? Bash across\nyour own torn-up road."
+		_show_tip({"text": words, "target": func(): return board.get_global_transform_with_canvas() * van.position, "tap": false})
 
 
 # ---------------------------------------------------------------- job 5: a nudge toward Call
@@ -3755,8 +3959,11 @@ func _say_call(ok: bool) -> void:
 		if can_undo():
 			undo_button.wiggle()
 	var first := not Progress.seen_new.has("call_tip") and not Progress.auto
-	var box := _call_box_up("[color=#4fe08a][b]Still on track![/b][/color] Keep going from here." if ok
-		else "[color=#ff5a4e][b]No good![/b][/color] You've gotta turn back.", ok, true)
+	var said := "[color=#4fe08a][b]Still on track![/b][/color] Keep going from here." if ok \
+		else "[color=#ff5a4e][b]No good![/b][/color] You've gotta turn back."
+	if not ok and _radio_plain() and not first:
+		said = _silly_call()
+	var box := _call_box_up(said, ok, true)
 	if box == null:
 		_show_verdict(ok)
 		return
@@ -3782,6 +3989,32 @@ func _say_call(ok: bool) -> void:
 			tip.target = undo_button.get_global_rect().get_center().lerp(retry_button.get_global_rect().get_center(), 0.5) + Vector2(0, -60)
 			tip.above = true
 		_ui_root.add_child(tip))
+
+
+## Calling about a dead end anyone can see (no move left, or it already says Stuck): the call's free, and
+## Dispatch can't quite believe it. The first is always the same; after that, never the same twice running.
+## (Not on the very first call ever: that one explains what a red answer means.)
+const SILLY_CALLS := [
+	"[b]Are... are you serious?[/b] No. This is not the right way.",
+	"[b]You're calling about THIS?[/b] It's a dead end. Look at it.",
+	"[b]...Hello?[/b] Yes. I can see it too. You're stuck.",
+	"[b]Is this a prank call?[/b] Turn around. That one's free.",
+	"[b]Let me check.[/b] Yep. Still a dead end.",
+	"[b]I'm not mad.[/b] I'm just... no. Go back.",
+	"[b]Bold of you to call.[/b] The answer is no.",
+	"[b]Dispatch here.[/b] So is the dead end. Back it up.",
+]
+static var _silly_last := -1
+
+
+func _silly_call() -> String:
+	var k := 0
+	if _silly_last >= 0:
+		k = randi() % (SILLY_CALLS.size() - 1)
+		if k >= _silly_last:
+			k += 1
+	_silly_last = k
+	return "[color=#ff5a4e]" + str(SILLY_CALLS[k]).replace("[/b]", "[/b][/color]")
 
 
 ## Dispatch's answer over the Call button. `calling`: it rings through first.
@@ -3880,7 +4113,15 @@ func _buy_with_can(kind: String) -> void:
 		b.pop()
 		Sfx.play("sparkle", 1.2, -6.0)
 		Sfx.haptic(14, 1.0, "game:_buy_with_can")
-		_say("+1 hint!" if kind == "hint" else "+%d calls!" % Progress.RADIO_PER_CAN, Palette.GOOD.darkened(0.2)))
+		_say("+1 hint!" if kind == "hint" else "+%d calls!" % Progress.RADIO_PER_CAN, Palette.GOOD.darkened(0.2))
+		# Bought to be used: the hint shows (or the call's made) without another tap.
+		if not _busy_modal() and is_inside_tree():
+			_bought_now = true
+			if kind == "hint":
+				_on_hint_pressed()
+			else:
+				_on_radio_pressed()
+			_bought_now = false)
 
 
 ## The Radio's button: the calls carried, in a square (they travel from job to job); unlimited in the
@@ -4027,31 +4268,47 @@ func _exit_tree() -> void:
 ## A dead end anyone can see: a stop still owed a package with no road left to it (every road tile beside
 ## it is torn up, or can't be got to from here over what isn't). Gates, one-ways and bridges get the
 ## benefit of the doubt, so this never cries wolf; it just misses the subtle ones (the solver knows those).
+## A bash left in the tire armor is a way through: each one lets one torn-up tile be crossed (as
+## Solver._hopeless counts it), so boxed in by the van's own tracks with the armor unused isn't cut off.
+## Roundabouts never tear up.
 func _cut_off() -> bool:
-	if route.size() < 2 or not level.no_revisit:
+	return _cut_off_at(route, sim_state)
+
+
+## (The same, asked of any route and the state after driving it: the Radio's self-test asks it all the way
+## along a job's answer, where it must never be true.)
+func _cut_off_at(way: Array, st: Dictionary) -> bool:
+	if way.size() < 2 or not level.no_revisit:
 		return false
 	var driven := {}
-	for p in route:
+	for p in way:
 		driven[p] = true
-	var here: Vector2i = route.back()
-	var seen := {here: true}
+	var here: Vector2i = way.back()
+	var spare := int(st.get("armor", 0))
+	var seen := {here: 0}          # tile -> the fewest bashes it takes to get there
 	var todo: Array = [here]
 	while not todo.is_empty():
 		var p: Vector2i = todo.pop_back()
 		for d in LevelData.DIRS:
 			var q: Vector2i = p + d
-			if seen.has(q) or not level.is_road(q):
+			if not level.is_road(q):
 				continue
-			if driven.has(q) and not level.bridges.has(q) and not (level.return_depot and q == level.start):
+			var torn: bool = driven.has(q) and not level.bridges.has(q) and not level.rings.has(q) \
+					and not (level.return_depot and q == level.start)
+			var cost: int = int(seen[p]) + (1 if torn else 0)
+			if cost > spare or (seen.has(q) and int(seen[q]) <= cost):
 				continue
-			seen[q] = true
+			seen[q] = cost
 			todo.append(q)
+	# With a bash left, the tile the van's on can be come back to as well. Or the van can use the locker
+	# it's stopped beside, and a house beside this tile gets another go (Solver._hopeless, the same).
+	var again: bool = spare > 0 or Sim.locker_here(level, st, here) >= 0
 	for h in level.houses.size():
-		if int(sim_state["fills"][h]) >= int(level.houses[h].order):
+		if int(st["fills"][h]) >= int(level.houses[h].order):
 			continue
 		var reach := false
 		for r in level.house_roads[h]:
-			if seen.has(r) and r != here:
+			if seen.has(r) and (r != here or again):
 				reach = true
 				break
 		if not reach:
@@ -4096,7 +4353,7 @@ func _line_lesson() -> void:
 	var steps := [[whole, "These are your packages, waiting in line."],
 		[mouth, "Only the one marked NEXT can be delivered.\nThen the line moves up."]]
 	for h in level.houses.size():
-		if str(level.houses[h].color) == top:
+		if LevelData.fits(top, str(level.houses[h].color)):
 			var hc: Vector2 = board.get_global_transform_with_canvas() * board.house_nodes[h].base_pos
 			var half := board.tile * board.get_global_transform_with_canvas().get_scale().x * 0.55
 			steps.append([Rect2(hc - Vector2(half, half), Vector2(half, half) * 2.0),
@@ -4174,10 +4431,14 @@ func _gate_tank(kind: String) -> bool:
 		return true
 	if _gas_paid == kind or Progress.auto or not _tank_due(kind):
 		return false
+	if kind != "undo":
+		# A tap buys it: the line that the press started is filling (or this starts one), and when it's full
+		# the can's poured and the help goes ahead (_buy_with_can).
+		if not is_instance_valid(_gas_line) or _gas_line.is_full():
+			_hold_down(kind)
+		return true
 	Sfx.play("bonk", 1.2, -10.0)
-	# (What the tank buys depends on the button: one hint, or Undo and the Radio unlimited for the job.)
-	_say("Hold to pour in a can of gas: +1 hint." if kind == "hint" else ("Hold to pour in a can of gas: +%d calls." % Progress.RADIO_PER_CAN if kind == "radio"
-			else "Hold: 1 can of gas, unlimited undos this try."), GasChip.FUEL.darkened(0.2))
+	_say("Hold: 1 can of gas, unlimited undos this try.", GasChip.FUEL.darkened(0.2))
 	return true
 
 
@@ -4426,13 +4687,13 @@ func _hints_free() -> bool:
 ## Before the Baron's metered them (Progress.limits_on: his scene on the first boss job), hints and the Radio
 ## are unlimited: the tutorial. (Never on a daily: no help there.)
 func _helpers_free() -> bool:
-	return not Progress.limits_on() and daily_day < 0
+	return practice or (not Progress.limits_on() and daily_day < 0)
 
 
 ## Undo costs nothing and never runs out, like Retry: everywhere but a daily (where a try's undos are
 ## counted) and the detours that allow none.
 func _undo_free_here() -> bool:
-	return daily_day < 0 and not _strict_side()
+	return (daily_day < 0 or practice) and not _strict_side()
 
 
 ## While the Baron's scene plays (LimitsScene), a helper still shows as unlimited until he's stamped it.
@@ -4451,7 +4712,7 @@ func _out_of_hints_tip() -> void:
 	if _tip and is_instance_valid(_tip):
 		_tip.dismiss()
 	_tip = TipBubble.new()
-	_tip.text = "That was your last hint.\nWin more as prizes, or a can of gas buys one."
+	_tip.text = "That was your last hint.\nWin more as prizes, or tap Hint: a can of gas buys one."
 	_tip.target = hint_button.get_global_rect().get_center()
 	_tip.life = 9.0
 	_ui_root.add_child(_tip)
@@ -4537,7 +4798,7 @@ func _pay_hint() -> bool:
 	if Progress.hints > 0:
 		hint_used = true
 		_spend_free_hint()
-		if Progress.hints == 0:
+		if Progress.hints == 0 and not _bought_now:          # (not for one bought this moment: they know)
 			_out_of_hints_tip.call_deferred()
 		return true
 	if _explain_gas("hint", _on_hint_pressed):
@@ -4799,7 +5060,7 @@ func _on_retry_pressed() -> void:
 
 ## Once a level's been beaten (or today's daily solved), playing it again neither costs gas nor earns any.
 func _replay_free() -> bool:
-	if not side.is_empty() or og:
+	if not side.is_empty() or og or practice:
 		return true
 	if daily_day >= 0:
 		return Progress.daily_record(daily_day).get("done", false)
@@ -4823,18 +5084,21 @@ func _retry() -> void:
 			return
 		van.nudge()
 		return
-	if daily_day >= 0 and Daily.out_of_tries(Progress.daily_record(daily_day)):
-		# The daily's tries are spent: no more today.
+	if daily_day >= 0 and not practice and Daily.out_of_tries(Progress.daily_record(daily_day)):
+		# The daily's tries are spent: no more today. (Its card has the share, and See the solve.)
 		Sfx.play("bonk", 1.0, -6.0)
 		retry_button.pop()
-		_say("That was your last try today. Press F.\nYou'll get it tomorrow: new map, new you.", Palette.ACCENT.darkened(0.12))
+		if state == State.FAILED:
+			_daily_missed(true)        # (giving up on the last try, undos left or not: its X goes back to them)
+		else:
+			_say("That was your last try today.\nYou'll get it tomorrow: new map, new you.", Palette.ACCENT.darkened(0.12))
 		return
 	# Starting over is free (with the headlights, retrying is how a level is played).
 	retry_paid = false
 	# Starting over breaks the run of wins.
 	if state != State.WON:
 		Progress.momentum = 0
-	if daily_day >= 0:
+	if daily_day >= 0 and not practice:
 		if state != State.WON:
 			Progress.daily_add_time(daily_day, play_time)     # (the daily's clock runs across retries)
 		Progress.daily_attempt(daily_day)
@@ -4844,6 +5108,7 @@ func _retry() -> void:
 	if state != State.WON:
 		LevelStats.add(_attempt_key(), "restarts")
 		LevelStats.add(_attempt_key(), "seconds_active", play_time)
+	_open_keep = state != State.WON     # (Replay after a win is a new go; a restart is the same one)
 	retry_requested.emit(index)
 
 
@@ -4864,7 +5129,7 @@ func _leave() -> void:
 		_send_play("left")
 		LevelStats.add(_attempt_key(), "walked_away")
 		LevelStats.add(_attempt_key(), "seconds_active", play_time)
-		if daily_day >= 0:
+		if daily_day >= 0 and not practice and not _daily_time_banked:
 			Progress.daily_add_time(daily_day, play_time)
 	last_attempt = {}
 	if daily_day >= 0:
@@ -4912,8 +5177,13 @@ func _win() -> void:
 			_rush_won = bonus_kind
 		if _twist() == "mega":
 			Progress.set_mega_part(str(side.get("id", "")), 0)
+	elif lab:
+		Progress.seen_new["lab_%d" % level.number] = true      # (kept with the one-time cards: a prototype's tick)
+		Progress.set_option("seen_new", Progress.seen_new)
 	elif og:
 		Progress.og_win(level.number)
+	elif practice:
+		pass                    # (a daily's practice run: the day's record stays as it was)
 	elif daily_day >= 0:
 		var first: bool = not Progress.daily_record(daily_day).get("done", false)
 		var shortest: Array = solve_info.get("shortest", [])
@@ -4923,8 +5193,8 @@ func _win() -> void:
 		if first:
 			pay = Progress.FIRST_PAY if Progress.COINS else 0      # (Dollaroos are off: nothing to pay)
 			gas_back = true
-			if Progress.daily_record(daily_day).get("ok", false) and not Progress.auto:
-				# Today's daily solved (the first time today): a hint and a Radio call for the road.
+			if Progress.daily_record(daily_day).get("ok", false) and not Progress.auto and not Daily.late(Progress.daily_record(daily_day)):
+				# Today's daily solved (the first time today): a hint and a Radio call for the road. (Not an archive day.)
 				Progress.add_hints(1)
 				Progress.add_radio(1)
 				_prize_line = "+1 hint   +1 call"
@@ -5214,7 +5484,7 @@ func _play_context() -> Dictionary:
 		"unlimited_hints": Progress.unlimited_hints, "ghost_path": Progress.ghost_path,
 		"foresight": Progress.sight() if Progress.lights_on() else -1,
 		"sideways": Progress.landscape, "levels_done": Progress.completed.size(), "ratings_this_session": LevelStats.rated,
-		"daily": daily_day >= 0, "detour": str(side.get("id", "")), "build": Version.BUILD,
+		"daily": daily_day >= 0, "practice": practice, "detour": str(side.get("id", "")), "build": Version.BUILD,
 		# Which phone, and its time zone (no place finer than that).
 		"device_model": OS.get_model_name().left(80), "os": ("%s %s" % [OS.get_name(), OS.get_version()]).left(80),
 		"time_zone": Feedback.time_zone().left(80),
@@ -5259,6 +5529,10 @@ func _send_play(outcome: String) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
 		_send_play("backgrounded")
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_away = true
+	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_away = false
 
 
 ## With Rate levels on, the rating card comes up first (RatingCard); the finish card follows it. Speedrun
@@ -5318,6 +5592,13 @@ func _rate_then_finish(fresh: int, pay: int, gas_back: bool, new_item: String, m
 
 
 func _show_finish(fresh: int, pay: int, gas_back: bool, new_item: String, missed: bool, crushed := false, found_key := false) -> void:
+	if practice:
+		# The practice run's done: a word, then back to the daily's screen.
+		_say("Solved! That's the way through.\nToday's result stays as it was.", Palette.GOOD.darkened(0.1))
+		get_tree().create_timer(2.6).timeout.connect(func():
+			if is_inside_tree():
+				daily_menu_requested.emit())
+		return
 	if daily_day >= 0 and (not Progress.auto or OS.get_cmdline_user_args().has("--daily-score")):
 		# The daily: its score and badges (DailyScore), with Share and Stats.
 		var sc := DailyScore.new()
@@ -5345,7 +5626,7 @@ func _show_finish(fresh: int, pay: int, gas_back: bool, new_item: String, missed
 	finish.packages = level.total_orders() if fresh <= 0 else fresh
 	finish.reward = pay
 	finish.gas_back = gas_back
-	finish.secs = play_time
+	finish.secs = _open_secs       # (since the job was opened, restarts and all; the daily and speedruns keep their own)
 	if daily_day >= 0:
 		finish.secs = float(Progress.daily_record(daily_day).get("time", play_time))     # (every try today, not just this one)
 	finish.momentum = Progress.heat()
@@ -5386,6 +5667,31 @@ func _show_finish(fresh: int, pay: int, gas_back: bool, new_item: String, missed
 		_ui_root.add_child(finish)
 	# The wallet and gauge stay on top, so the rewards can be seen landing.
 	bar.move_to_front()
+
+
+## The card for a daily every try was spent on (DailyScore, in its missed form): Share and Stats as on a
+## win, and See the solve (the same puzzle again as practice: Main._start_daily).
+func _daily_missed(asked := false) -> void:
+	if not is_inside_tree() or daily_day < 0 or practice or state != State.FAILED or (can_undo() and not asked) \
+			or not Daily.out_of_tries(Progress.daily_record(daily_day)) or _busy_modal() \
+			or (Progress.auto and not OS.get_cmdline_user_args().has("--daily-score")):
+		return
+	if not _daily_time_banked:
+		_daily_time_banked = true
+		Progress.daily_add_time(daily_day, play_time)      # (the last try's seconds: the card and the share show the day's)
+	var sc := DailyScore.new()
+	sc.day = daily_day
+	modal = sc
+	_overlay(sc)
+	sc.share_pressed.connect(_share)
+	sc.stats_pressed.connect(func(): _overlay(_stats_card()))
+	sc.done_pressed.connect(func():
+		modal = null
+		work_requested.emit())
+	sc.dismissed.connect(func(): modal = null)
+	sc.solve_pressed.connect(func():
+		modal = null
+		practice_requested.emit())
 
 
 ## "How everyone did" for today's daily.
@@ -5612,14 +5918,16 @@ func _fail() -> void:
 	var left := Sim.remaining(level, sim_state)
 	var msg := ("Stuck! %d package%s left." % [left, "" if left == 1 else "s"]) if left > 0 \
 			else ("Stuck! Can't reach the exit." if level.has_exit() else "Stuck! Can't reach the depot.")
-	if daily_day >= 0 and Daily.out_of_tries(Progress.daily_record(daily_day)) and not can_undo():
+	var live := daily_day >= 0 and not practice
+	if live and Daily.out_of_tries(Progress.daily_record(daily_day)) and not can_undo():
 		DailyResults.send(daily_day)          # (the last try spent: a miss, for today's numbers)
-	if daily_day >= 0 and Daily.out_of_tries(Progress.daily_record(daily_day)):
+	if live and Daily.out_of_tries(Progress.daily_record(daily_day)):
 		if can_undo():
 			_say(msg + "\nUndo, or that was your last try today.", Palette.ACCENT.darkened(0.12))
 		else:
-			_say("Out of tries. Press F to pay respects.\nYou'll get it tomorrow: new map, new you.", Palette.ACCENT.darkened(0.12))
-			fx.say(board.size_px() / 2.0, "F", Palette.TEXT_SOFT, int(board.tile * 1.2))
+			_say("Out of tries today.\nYou'll get it tomorrow: new map, new you.", Palette.ACCENT.darkened(0.12))
+			# A beat to take it in, then the day's card: Share, Stats, and See the solve.
+			get_tree().create_timer(1.8).timeout.connect(_daily_missed)
 	else:
 		_say(msg + ("\nUndo, or Retry." if can_undo() and not _strict_side() else "\nRetry?"), Palette.ACCENT.darkened(0.12))
 	retry_button.breathe(true)

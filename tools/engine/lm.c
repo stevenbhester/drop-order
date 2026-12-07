@@ -39,13 +39,34 @@ static const int DX[4] = {0, 1, 0, -1};
 static const int DY[4] = {-1, 0, 1, 0};
 static const char COLS[] = "rbgypo";
 
+// Fragile packages ("red!": while one is on top, nothing is loaded on it) are colour ids from FRAG0 up:
+// FRAG0 + the colour. A plain colour is 0-5, ANY is 6.
+#define FRAG0 8
+#define FRAG(c) (FRAG0 + (c))
+static inline int is_frag(int c) {
+    return c >= FRAG0;
+}
+static inline int first_col(int c) {
+    return c >= FRAG0 ? c - FRAG0 : c;
+}
+static inline int cmask(int c) {
+    return c == ANY ? 0 : 1 << first_col(c);
+}
+// LevelData.fits: does a package of colour `pkg` go to a house (or through a gate) wanting `want`?
+static inline int fits(int pkg, int want) {
+    return (cmask(pkg) & cmask(want)) != 0;
+}
+
 // ------------------------------------------------------------------ a level
 
 typedef struct {
     int w, h, n, ret, start, has_exit, bad;
     char id[40];
     uint8_t road[MAXC], bridge[MAXC], hub[MAXC], ice[MAXC], works[MAXC];
+    uint8_t flip[MAXC], ring[MAXC], rubble[MAXC];      // tipper (%), roundabout ("()"), torn-up road (x)
     int8_t oneway[MAXC], gate[MAXC];
+    int8_t limit[MAXC];                                // weigh bridge (mN): -1, or the most packages aboard
+    int armor;                                         // tire armor: bashes over torn-up road per job
     int nh, hcell[MAXB], hcol[MAXB], hord[MAXB];
     int ns, scell[MAXB], scol[MAXB], scnt[MAXB];
     int nl, lcell[MAXL];
@@ -56,8 +77,8 @@ typedef struct {
     int nah[MAXC], nas[MAXC], nal[MAXC];
     uint8_t ah[MAXC][4], as_[MAXC][4], al[MAXC][4];
     u128 lroads[MAXL];
-    u128 hroads[MAXB], sroads[MAXB], roadm, startnb, colL, colR, all;
-    int total, nroad, nbridge, maxlen;
+    u128 hroads[MAXB], sroads[MAXB], roadm, startnb, colL, colR, all, rubm;
+    int total, nroad, nbridge, nring, maxlen, fragile;
 } Level;
 
 static int colour_of(char c) {
@@ -74,14 +95,15 @@ static void level_clear(Level *L, int w, int h) {
     for (int i = 0; i < MAXC; i++) {
         L->oneway[i] = -1;
         L->gate[i] = -1;
+        L->limit[i] = -1;
     }
 }
 
 // Neighbours, which buildings each road tile touches, and the masks the solver uses.
 static void level_finish(Level *L) {
     L->roadm = 0;
-    L->colL = L->colR = L->all = 0;
-    L->nroad = L->nbridge = 0;
+    L->colL = L->colR = L->all = L->rubm = 0;
+    L->nroad = L->nbridge = L->nring = L->fragile = 0;
     for (int c = 0; c < L->n; c++) {
         int x = c % L->w, y = c / L->w;
         L->all |= BIT(c);
@@ -92,6 +114,8 @@ static void level_finish(Level *L) {
             L->nroad++;
         }
         if (L->bridge[c]) L->nbridge++;
+        if (L->ring[c]) L->nring++;
+        if (L->rubble[c]) L->rubm |= BIT(c);
         L->nah[c] = L->nas[c] = L->nal[c] = 0;
         for (int d = 0; d < 4; d++) {
             int nx = x + DX[d], ny = y + DY[d];
@@ -134,7 +158,11 @@ static void level_finish(Level *L) {
     if (L->start >= 0)
         for (int d = 0; d < 4; d++)
             if (L->nb[L->start][d] >= 0) L->startnb |= BIT(L->nb[L->start][d]);
-    L->maxlen = L->nroad + L->nbridge + 2 + 4 * L->nl;
+    for (int k = 0; k < L->ns; k++)
+        if (is_frag(L->scol[k])) L->fragile = 1;
+    for (int j = 0; j < L->nstack; j++)
+        if (is_frag(L->stack0[j])) L->fragile = 1;
+    L->maxlen = L->nroad + L->nbridge + 2 + 4 * L->nl + L->armor + 2 * L->nring;
 }
 
 // One token of a map row (LevelData._parse_token).
@@ -153,6 +181,14 @@ static void level_token(Level *L, int c, const char *t) {
         L->hub[c] = 1;
     } else if (!strcmp(t, "~")) {
         L->ice[c] = 1;
+    } else if (!strcmp(t, "%")) {
+        L->flip[c] = 1;
+    } else if (!strcmp(t, "x")) {
+        L->rubble[c] = 1;
+    } else if (!strcmp(t, "()")) {
+        L->ring[c] = 1;
+    } else if (t[0] == 'm' && t[1] >= '0' && t[1] <= '9') {
+        L->limit[c] = (int8_t)atoi(t + 1);
     } else if (!strcmp(t, "^")) {
         L->oneway[c] = 0;
     } else if (!strcmp(t, ">")) {
@@ -176,6 +212,11 @@ static void level_token(Level *L, int c, const char *t) {
         L->hcell[L->nh] = c;
         L->hcol[L->nh] = ANY;
         L->hord[L->nh++] = v < 1 ? 1 : v;
+    } else if (t[0] >= 'A' && t[0] <= 'Z' && t[1] == '!' && !t[2] && colour_of((char)(t[0] + 32)) >= 0) {
+        L->road[c] = 0;          // a pickup holding one fragile package
+        L->scell[L->ns] = c;
+        L->scol[L->ns] = FRAG(colour_of((char)(t[0] + 32)));
+        L->scnt[L->ns++] = 1;
     } else if (colour_of(t[0]) >= 0) {
         L->road[c] = 0;
         int v = t[1] ? atoi(t + 1) : 1;
@@ -194,11 +235,12 @@ static void level_token(Level *L, int c, const char *t) {
     }
 }
 
-// A line from tools/engine/lv.py: id, w, h, return, map, stack (tab-separated). 0 if it isn't one.
+// A line from tools/engine/lv.py: id, w, h, return, map, stack, and (optional) armor, tab-separated. 0 if
+// it isn't one. The stack is colour letters, bottom first; a fragile package has a "!" after its letter.
 static int level_parse(Level *L, char *line) {
-    char *f[6];
+    char *f[7];
     int nf = 0;
-    for (char *p = strtok(line, "\t\n"); p && nf < 6; p = strtok(NULL, "\t\n")) f[nf++] = p;
+    for (char *p = strtok(line, "\t\n"); p && nf < 7; p = strtok(NULL, "\t\n")) f[nf++] = p;
     if (nf < 6) return 0;
     int w = atoi(f[1]), h = atoi(f[2]);
     if (w < 1 || h < 1 || w * h > MAXC) return 0;
@@ -224,8 +266,15 @@ static int level_parse(Level *L, char *line) {
     if (c != L->n || L->start < 0) L->bad = 1;
     L->nstack = 0;
     if (strcmp(f[5], "-"))
-        for (char *p = f[5]; *p; p++)
-            if (colour_of(*p) >= 0) L->stack0[L->nstack++] = (uint8_t)colour_of(*p);
+        for (char *p = f[5]; *p; p++) {
+            if (colour_of(*p) >= 0 && p[1] == '!') {
+                L->stack0[L->nstack++] = (uint8_t)FRAG(colour_of(*p));
+                p++;
+            } else if (colour_of(*p) >= 0) {
+                L->stack0[L->nstack++] = (uint8_t)colour_of(*p);
+            }
+        }
+    L->armor = nf >= 7 ? atoi(f[6]) : 0;
     level_finish(L);
     return 1;
 }
@@ -239,10 +288,12 @@ typedef struct {
     uint8_t fill[MAXB], pick[MAXB];
     uint8_t held[MAXL];    // what each parking locker keeps (EMPTY: nothing)
     uint8_t acted;         // the last move was USE (the next can't be)
+    uint8_t armor;         // bashes left in the tire armor
 } State;
 
 // What happened on arriving somewhere, for the analysis: 'd' house, 'p' shop, 's' swap, 'k' parked in a
-// locker, 'u' given back by one.
+// locker, 'u' given back by one, 'b' a bash over torn-up road, 'f' the load flipped by a tipper, 'F' a
+// pickup with stock left shut because the package on top is fragile.
 typedef struct {
     int n;
     char type[24];
@@ -257,7 +308,16 @@ static void state_init(const Level *L, State *s) {
     s->sp = L->nstack;
     memcpy(s->stk, L->stack0, (size_t)L->nstack);
     memset(s->held, EMPTY, sizeof s->held);
-    s->vis = BIT(L->start);
+    s->vis = BIT(L->start) | L->rubm;      // (road torn up from the start is road already driven)
+    s->armor = (uint8_t)L->armor;
+}
+
+// Sim.crossing: would driving onto nx (that way) go over torn-up road: rubble, a tile already driven, or a
+// bridge along the axis it's been crossed on? Never a roundabout, nor driving home to the depot.
+static inline int crossing(const Level *L, const State *s, int d, int nx) {
+    if (L->bridge[nx]) return (((d & 1) ? s->bh : s->bv) & BIT(nx)) != 0;
+    if (!(s->vis & BIT(nx))) return 0;
+    return !(L->ret && nx == L->start && !L->rubble[nx]);
 }
 
 // Sim.can_extend: the tile that way, or -1. Move USE (4) is using the parking locker beside the van (the van
@@ -266,17 +326,20 @@ static inline int can_extend(const Level *L, const State *s, int d) {
     if (d == USE) {
         if (s->acted || s->parked || !L->nal[s->pos]) return -1;
         int k = L->al[s->pos][0];
-        return (s->held[k] != EMPTY || s->sp > 0) ? s->pos : -1;
+        if (s->held[k] != EMPTY) return (s->sp > 0 && is_frag(s->stk[s->sp - 1])) ? -1 : s->pos;   // (not onto a fragile one)
+        return s->sp > 0 ? s->pos : -1;
     }
     int nx = L->nb[s->pos][d];
     if (nx < 0 || !L->road[nx] || s->parked) return -1;
     if (L->oneway[nx] >= 0 && L->oneway[nx] == (d ^ 2)) return -1;
     if (L->oneway[s->pos] >= 0 && L->oneway[s->pos] != d) return -1;
-    if (L->gate[nx] >= 0 && (s->sp == 0 || s->stk[s->sp - 1] != L->gate[nx])) return -1;
+    if (L->gate[nx] >= 0 && (s->sp == 0 || !fits(s->stk[s->sp - 1], L->gate[nx]))) return -1;
     if (L->works[nx] && s->deliv < L->works[nx]) return -1;
+    if (L->limit[nx] >= 0 && s->sp > L->limit[nx]) return -1;
     if (s->len >= 2 && d != s->prev && (L->ice[s->pos] || L->bridge[s->pos])) return -1;
-    if (L->bridge[nx]) return (((d & 1) ? s->bh : s->bv) & BIT(nx)) ? -1 : nx;
-    if (s->vis & BIT(nx)) return (L->ret && nx == L->start) ? nx : -1;
+    if (L->ring[nx] && s->len >= 2 && d == (s->prev ^ 2)) return -1;      // (nor does a roundabout turn the van round)
+    // (The bash goes across torn-up road; it never turns the van straight back onto the tile it just left.)
+    if (crossing(L, s, d, nx)) return (s->armor && !(s->len >= 2 && d == (s->prev ^ 2))) ? nx : -1;
     return nx;
 }
 
@@ -289,7 +352,21 @@ static inline void arrive(const Level *L, State *s, int t, Events *ev) {
         uint8_t a = s->stk[s->sp - 1];
         s->stk[s->sp - 1] = s->stk[s->sp - 2];
         s->stk[s->sp - 2] = a;
-        if (ev && ev->n < 24) ev->type[ev->n++] = 's';
+        if (ev && ev->n < 24) {
+            ev->who[ev->n] = 0;
+            ev->type[ev->n++] = 's';
+        }
+    }
+    if (L->flip[t] && s->sp >= 2) {
+        for (int i = 0, j = s->sp - 1; i < j; i++, j--) {
+            uint8_t a = s->stk[i];
+            s->stk[i] = s->stk[j];
+            s->stk[j] = a;
+        }
+        if (ev && ev->n < 24) {
+            ev->who[ev->n] = 0;
+            ev->type[ev->n++] = 'f';
+        }
     }
     if (L->nah[t] || L->nas[t]) arrive_buildings(L, s, t, ev);
 }
@@ -324,7 +401,7 @@ static inline void arrive_buildings(const Level *L, State *s, int t, Events *ev)
             for (int any = 0; any < 2 && !progress; any++)
                 for (int i = 0; i < L->nah[t]; i++) {
                     int k = L->ah[t][i];
-                    if ((L->hcol[k] == ANY) == any && (any || L->hcol[k] == top) && s->fill[k] < L->hord[k]) {
+                    if ((L->hcol[k] == ANY) == any && (any || fits(top, L->hcol[k])) && s->fill[k] < L->hord[k]) {
                         s->fill[k]++;
                         s->sp--;
                         s->deliv++;
@@ -338,6 +415,16 @@ static inline void arrive_buildings(const Level *L, State *s, int t, Events *ev)
                 }
         }
         if (progress) continue;
+        if (s->sp > 0 && is_frag(s->stk[s->sp - 1])) {
+            // Fragile on top: nothing is loaded on it. The pickups here stay shut.
+            for (int i = 0; i < L->nas[t]; i++)
+                if (s->pick[L->as_[t][i]] < L->scnt[L->as_[t][i]] && ev && ev->n < 24) {
+                    ev->type[ev->n] = 'F';
+                    ev->who[ev->n++] = L->as_[t][i];
+                    break;
+                }
+            return;
+        }
         for (int i = 0; i < L->nas[t]; i++) {
             int k = L->as_[t][i];
             if (s->pick[k] < L->scnt[k]) {
@@ -363,12 +450,19 @@ static inline void step(const Level *L, State *s, int d, int nx, Events *ev) {
         return;
     }
     s->acted = 0;
+    if (s->armor && crossing(L, s, d, nx)) {
+        s->armor--;
+        if (ev && ev->n < 24) {
+            ev->who[ev->n] = 0;
+            ev->type[ev->n++] = 'b';
+        }
+    }
     if (L->bridge[nx]) {
         if (d & 1)
             s->bh |= BIT(nx);
         else
             s->bv |= BIT(nx);
-    } else {
+    } else if (!L->ring[nx]) {
         s->vis |= BIT(nx);
     }
     s->pos = nx;
@@ -388,12 +482,24 @@ static inline int has_move(const Level *L, const State *s) {
     return 0;
 }
 
-// Every tile still reachable over road that isn't used up (the van's own tile counts).
+static inline u128 grow(const Level *L, u128 r) {
+    return ((r & ~L->colR) << 1) | ((r & ~L->colL) >> 1) | (r << L->w) | (r >> L->w);
+}
+
+// Every tile still reachable over road that isn't used up (the van's own tile counts). With a bash left in
+// the tire armor, one torn-up tile can be crossed on the way (generous, so never a false alarm).
 static inline u128 reach_of(const Level *L, const State *s) {
     u128 freem = (L->roadm & ~(s->vis | (s->bh & s->bv))) | BIT(s->pos);
     u128 r = BIT(s->pos);
     for (;;) {
-        u128 n = (r | ((r & ~L->colR) << 1) | ((r & ~L->colL) >> 1) | (r << L->w) | (r >> L->w)) & freem;
+        u128 n = r | (grow(L, r) & freem);
+        if (n == r) break;
+        r = n;
+    }
+    if (!s->armor) return r;
+    r |= grow(L, r) & L->roadm;
+    for (;;) {
+        u128 n = r | (grow(L, r) & freem);
         if (n == r) return r;
         r = n;
     }
@@ -402,7 +508,10 @@ static inline u128 reach_of(const Level *L, const State *s) {
 // Solver._hopeless: something still needed can't be reached any more.
 static inline int hopeless(const Level *L, const State *s) {
     if (s->parked) return 1;
-    u128 r = reach_of(L, s) & ~BIT(s->pos);
+    u128 r = reach_of(L, s);
+    // (With a bash left, the tile the van's on can be come back to. So it can if the van can still use the
+    // parking locker it's stopped beside: park a fragile package, say, and the pickup here opens.)
+    if (!s->armor && !(L->nal[s->pos] && !s->acted && !s->parked && can_extend(L, s, USE) >= 0)) r &= ~BIT(s->pos);
     for (int k = 0; k < L->nh; k++)
         if (s->fill[k] < L->hord[k] && !(L->hroads[k] & r)) return 1;
     for (int k = 0; k < L->ns; k++)
@@ -572,7 +681,7 @@ int main(int argc, char **argv) {
 //   away     the right move leads AWAY from the next delivery while something more direct is on offer
 //   near     a wrong road that delivers everything but one package
 
-#define MAXSOL 24
+#define MAXSOL 64
 #define FAR 99
 static double TAU = 4.0;
 static int g_doors = 1, g_sight = 2;      // the player: knows the door signal; how far ahead they see a dead end
@@ -598,12 +707,14 @@ typedef struct {
 } Sub;
 
 // A building that still needs a package has had every one of its doors driven past.
+// (With a bash left in the tire armor one such building can still be reached: it takes two to be plain.)
 static inline int doors_gone(const Level *L, const State *s) {
+    int n = 0;
     for (int k = 0; k < L->nh; k++)
-        if (s->fill[k] < L->hord[k] && !(L->hroads[k] & ~s->vis)) return 1;
+        if (s->fill[k] < L->hord[k] && !(L->hroads[k] & ~s->vis)) n++;
     for (int k = 0; k < L->nl; k++)
-        if (s->held[k] != EMPTY && !(L->lroads[k] & ~s->vis)) return 1;
-    return 0;
+        if (s->held[k] != EMPTY && !(L->lroads[k] & ~s->vis)) n++;
+    return n > s->armor;
 }
 
 static long g_budget;
@@ -617,7 +728,7 @@ static u128 targets(const Level *L, const State *s) {
     if (s->sp > 0) {
         int top = s->stk[s->sp - 1];
         for (int k = 0; k < L->nh; k++)
-            if (L->hcol[k] == top && s->fill[k] < L->hord[k]) tg |= L->hroads[k];
+            if (fits(top, L->hcol[k]) && s->fill[k] < L->hord[k]) tg |= L->hroads[k];
         if (!tg)
             for (int k = 0; k < L->nh; k++)
                 if (L->hcol[k] == ANY && s->fill[k] < L->hord[k]) tg |= L->hroads[k];
@@ -640,36 +751,46 @@ static u128 targets(const Level *L, const State *s) {
 static int dist_to(const Level *L, const State *s, u128 tg) {
     if (tg & BIT(s->pos)) return 0;
     if (!tg) return FAR;
-    static uint8_t seen[MAXC * 5];
-    static int qc[MAXC * 5], qp[MAXC * 5], qd[MAXC * 5];
-    memset(seen, 0, (size_t)L->n * 5);
+    static uint8_t seen[MAXC * 10];
+    static int qc[MAXC * 10], qp[MAXC * 10], qd[MAXC * 10], qa[MAXC * 10];
+    memset(seen, 0, (size_t)L->n * 10);
     int head = 0, tail = 0;
     int p0 = s->len >= 2 ? s->prev : 4;
     qc[tail] = s->pos;
     qp[tail] = p0;
+    qa[tail] = s->armor ? 1 : 0;
     qd[tail++] = 0;
-    seen[s->pos * 5 + p0] = 1;
+    seen[(s->pos * 5 + p0) * 2 + (s->armor ? 1 : 0)] = 1;
     while (head < tail) {
-        int c = qc[head], p = qp[head], dd = qd[head];
+        int c = qc[head], p = qp[head], dd = qd[head], ar = qa[head];
         head++;
         for (int d = 0; d < 4; d++) {
-            int nx = L->nb[c][d];
+            int nx = L->nb[c][d], a2 = ar;
             if (nx < 0 || !L->road[nx]) continue;
             if (L->oneway[nx] >= 0 && L->oneway[nx] == (d ^ 2)) continue;
             if (L->oneway[c] >= 0 && L->oneway[c] != d) continue;
-            if (L->gate[nx] >= 0 && (s->sp == 0 || s->stk[s->sp - 1] != L->gate[nx])) continue;
+            if (L->gate[nx] >= 0 && (s->sp == 0 || !fits(s->stk[s->sp - 1], L->gate[nx]))) continue;
             if (L->works[nx] && s->deliv < L->works[nx]) continue;
+            if (L->limit[nx] >= 0 && s->sp > L->limit[nx]) continue;
             if (p != 4 && d != p && (L->ice[c] || L->bridge[c])) continue;
+            if (L->ring[nx] && p != 4 && d == (p ^ 2)) continue;
             if (L->bridge[nx]) {
-                if (((d & 1) ? s->bh : s->bv) & BIT(nx)) continue;
+                if (((d & 1) ? s->bh : s->bv) & BIT(nx)) {
+                    if (!a2 || (p != 4 && d == (p ^ 2))) continue;
+                    a2 = 0;
+                }
             } else if (s->vis & BIT(nx)) {
-                if (!(L->ret && nx == L->start && (tg & BIT(nx)))) continue;
+                if (!(L->ret && nx == L->start && (tg & BIT(nx)))) {
+                    if (!a2 || (p != 4 && d == (p ^ 2))) continue;          // (torn up: a bash, if there's one left, and never straight back)
+                    a2 = 0;
+                }
             }
             if (tg & BIT(nx)) return dd + 1;
-            if (seen[nx * 5 + d]) continue;
-            seen[nx * 5 + d] = 1;
+            if (seen[(nx * 5 + d) * 2 + a2]) continue;
+            seen[(nx * 5 + d) * 2 + a2] = 1;
             qc[tail] = nx;
             qp[tail] = d;
+            qa[tail] = a2;
             qd[tail++] = dd + 1;
         }
     }
@@ -1075,6 +1196,10 @@ static void plan_view(const Level *L, PlanView *V, long budget) {
 
 typedef struct {
     int len, turns, late_drops, dumps, pickups, swaps, max_load, used_gate, used_works, used_ice, used_oneway, used_bridge2;
+    int flips, used_weigh, used_ring2;   // loads flipped by a tipper; weigh bridges crossed; roundabouts driven a second time
+    int bashes, bash_rubble, bash_at;    // bashes of the tire armor; those through rubble; where the first one is (tile index)
+    int bash_cross;                      // bashes that cut straight across the van's own road (in one side, out the other)
+    int shield;                          // pickups passed shut because a fragile package was on top
     int quiet;                     // the longest stretch with no delivery
     int picks;                     // deliveries where more than one building could have taken the package
     int buried;                    // pickups that landed on top of something
@@ -1109,6 +1234,11 @@ static int drive(const Level *L, const int *route, int len, Drive *P) {
             if (seenb & BIT(nx)) P->used_bridge2++;
             seenb |= BIT(nx);
         }
+        if (L->ring[nx]) {
+            if (seenb & BIT(nx)) P->used_ring2++;
+            seenb |= BIT(nx);
+        }
+        if (L->limit[nx] >= 0 && d != USE) P->used_weigh++;
         Events ev = {0};
         State before = s;
         step(L, &s, d, nx, &ev);
@@ -1117,6 +1247,14 @@ static int drive(const Level *L, const int *route, int len, Drive *P) {
         int sp = before.sp;
         for (int e = 0; e < ev.n; e++) {
             if (ev.type[e] == 's') P->swaps++;
+            if (ev.type[e] == 'f') P->flips++;
+            if (ev.type[e] == 'F') P->shield++;
+            if (ev.type[e] == 'b') {
+                if (!P->bashes) P->bash_at = i + 1;
+                P->bashes++;
+                if (L->rubble[nx]) P->bash_rubble++;
+                else if (i + 2 < len && route[i + 2] - nx == nx - route[i]) P->bash_cross++;
+            }
             if (ev.type[e] == 'u') {
                 // Back from a parking locker. It only counts as using it if something was delivered while
                 // it waited (parking one and taking it straight back changes nothing).
@@ -1142,7 +1280,7 @@ static int drive(const Level *L, const int *route, int len, Drive *P) {
                     // Who else could have had it? (Any other open house of that colour, or a locker.)
                     int col = before.stk[before.sp - 1], others = 0;
                     for (int h2 = 0; h2 < L->nh; h2++)
-                        if (h2 != kk && before.fill[h2] < L->hord[h2] && (L->hcol[h2] == col || L->hcol[h2] == ANY)) others++;
+                        if (h2 != kk && before.fill[h2] < L->hord[h2] && (fits(col, L->hcol[h2]) || L->hcol[h2] == ANY)) others++;
                     if (others) P->picks++;
                 }
                 if (passed[kk]) P->late_drops++;
@@ -1150,7 +1288,7 @@ static int drive(const Level *L, const int *route, int len, Drive *P) {
                     // A locker took it: a "dump" if some house still wanted that colour.
                     int col = before.stk[before.sp - 1];
                     for (int h2 = 0; h2 < L->nh; h2++)
-                        if (L->hcol[h2] == col && s.fill[h2] < L->hord[h2]) {
+                        if (fits(col, L->hcol[h2]) && s.fill[h2] < L->hord[h2]) {
                             P->dumps++;
                             break;
                         }
@@ -1186,6 +1324,7 @@ typedef struct {
     double difficulty, devious, complexity, fun, melt;
 } Report;
 
+static int g_hash_nob;        // plan_hash leaves bashes out (two drives that differ only by a pointless bash are one plan)
 static uint64_t plan_hash(const Level *L, const int *route, int len) {
     State s;
     state_init(L, &s);
@@ -1201,6 +1340,7 @@ static uint64_t plan_hash(const Level *L, const int *route, int len) {
         Events ev = {0};
         step(L, &s, d, route[i + 1], &ev);
         for (int e = 0; e < ev.n; e++) {
+            if (g_hash_nob && ev.type[e] == 'b') continue;
             hsh = (hsh ^ (uint64_t)ev.type[e]) * 1099511628211ULL;
             hsh = (hsh ^ (uint64_t)(ev.who[e] + 1)) * 1099511628211ULL;
         }
@@ -1217,7 +1357,9 @@ static void census(const Level *L, Report *R) {
     R->houses = L->nh;
     R->packages = L->total;
     R->colours = R->kinds = R->mech_tiles = 0;
-    for (int k = 0; k < L->nh; k++) cols[L->hcol[k]] = 1;
+    for (int k = 0; k < L->nh; k++)
+        for (int c = 0; c < 6; c++)
+            if (cmask(L->hcol[k]) & (1 << c)) cols[c] = 1;
     for (int c = 0; c < 6; c++) R->colours += cols[c];
     R->doors1 = R->doors = 0;
     for (int k = 0; k < L->nh; k++) {
@@ -1227,8 +1369,12 @@ static void census(const Level *L, Report *R) {
         R->doors += nd;
         if (nd == 1) R->doors1++;
     }
-    int has[10] = {0};
+    int has[16] = {0};
     for (int c = 0; c < L->n; c++) {
+        if (L->flip[c]) has[10] = 1, R->mech_tiles++;
+        if (L->limit[c] >= 0) has[11] = 1, R->mech_tiles++;
+        if (L->ring[c]) has[12] = 1;
+        if (L->rubble[c]) has[13] = 1, R->mech_tiles++;
         if (L->oneway[c] >= 0) has[0] = 1, R->mech_tiles++;
         if (L->bridge[c]) has[1] = 1;
         if (L->gate[c] >= 0) has[2] = 1, R->mech_tiles++;
@@ -1245,7 +1391,9 @@ static void census(const Level *L, Report *R) {
         else if (L->hord[k] > 1)
             has[9] = 1;
     }
-    for (int k = 0; k < 10; k++) R->kinds += has[k];
+    if (L->fragile) has[14] = 1;
+    if (L->armor) has[15] = 1;
+    for (int k = 0; k < 16; k++) R->kinds += has[k];
 }
 
 static double clamp01(double x) {
@@ -1363,8 +1511,11 @@ static void print_report_json(const Level *L, const Report *R) {
         printf(",\"shortest\":%d,\"nshort\":%ld", R->shortest, R->nshort);
         printf(",\"len\":%d,\"turns\":%d,\"quiet\":%d,\"cover\":%.2f,\"late_drops\":%d,\"dumps\":%d,\"pickups\":%d,\"swaps\":%d,\"max_load\":%d",
                P->len, P->turns, P->quiet, P->cover, P->late_drops, P->dumps, P->pickups, P->swaps, P->max_load);
-        printf(",\"used\":{\"gate\":%d,\"works\":%d,\"ice\":%d,\"oneway\":%d,\"bridge\":%d}", P->used_gate, P->used_works, P->used_ice,
-               P->used_oneway, P->used_bridge2);
+        printf(",\"used\":{\"gate\":%d,\"works\":%d,\"ice\":%d,\"oneway\":%d,\"bridge\":%d,\"tipper\":%d,\"weigh\":%d,\"ring\":%d,\"bash\":%d,"
+               "\"bash_rubble\":%d,\"bash_cross\":%d,\"shield\":%d}",
+               P->used_gate, P->used_works, P->used_ice, P->used_oneway, P->used_bridge2, P->flips, P->used_weigh, P->used_ring2, P->bashes,
+               P->bash_rubble, P->bash_cross, P->shield);
+        printf(",\"bash_at\":%.2f", P->bashes ? (double)P->bash_at / (P->len > 0 ? P->len : 1) : -1.0);
         printf(",\"houses\":%d,\"packages\":%d,\"colours\":%d,\"kinds\":%d,\"mech_tiles\":%d,\"roads\":%d,\"size\":[%d,%d]", R->houses,
                R->packages, R->colours, R->kinds, R->mech_tiles, L->nroad, L->w, L->h);
         printf(",\"where\":[");

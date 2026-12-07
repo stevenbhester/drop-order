@@ -40,7 +40,6 @@ const BEGS := ["Brag to a friend! You look smart, and Last Mile might get a new 
 	"This is the game talking. Tell one person. That would double our marketing."]
 ## Level numbers for dailies (so they never mix with the main levels' progress).
 const NUMBER_BASE := 900
-const INVITE := "Think you can beat it? Text me back for a Last Mile playtest invite 📦"
 
 static var _puzzles: Array = []
 
@@ -69,6 +68,24 @@ static func key(day: int) -> String:
 ## Daily #1 is FIRST_DAY.
 static func number(day: int) -> int:
 	return day - _day_of(FIRST_DAY) + 1
+
+
+## The day daily #1 was.
+static func first_day() -> int:
+	return _day_of(FIRST_DAY)
+
+
+## "Nov 12" (for the archive).
+static func short_date(day: int) -> String:
+	var k := key(day)
+	var m := k.substr(5, 2).to_int()
+	return "%s %d" % [["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][clampi(m, 1, 12) - 1], k.substr(8, 2).to_int()]
+
+
+## A day played from the archive, after its own day had gone (Progress.daily_attempt with `late`): it's
+## kept, but never counts toward the streak and is never sent as that day's result.
+static func late(r: Dictionary) -> bool:
+	return bool(r.get("late", false))
 
 
 static func puzzles() -> Array:
@@ -298,12 +315,17 @@ static func draw_beg(ci: CanvasItem, at: Vector2, text: String, t: float, alpha 
 ## Rows for the share, one per try: [packages it delivered, packages in all, won]. The failed tries first
 ## (as far as each got), the win last. Never the colours or the order: that would give the puzzle away.
 ## At most `most` rows (the latest).
-static func rows(r: Dictionary, most := 6) -> Array:
-	var total := (r.get("order", []) as Array).size()
+## `packages` is how many the puzzle has, for a day that was never solved (its record has no order to count).
+static func rows(r: Dictionary, most := 6, packages := 0) -> Array:
+	var total := maxi((r.get("order", []) as Array).size(), packages)
 	var out := []
 	for got in r.get("tries", []):
 		total = maxi(total, int(got))
 		out.append([int(got), 0, false])
+	if out_of_tries(r) and out.size() < int(r.get("attempts", 0)):
+		# Every try spent: the last one's on the record as how far it's got (it never became a "try before").
+		total = maxi(total, int(r.get("reach", 0)))
+		out.append([int(r.get("reach", 0)), 0, false])
 	for row in out:
 		row[1] = total
 	if r.get("done", false):
@@ -323,13 +345,15 @@ static func share_text(day: int, r: Dictionary, streak: int) -> String:
 	var L := puzzle_for(day)
 	var lines := []
 	lines.append("🚚 Last Mile Daily #%d%s" % [number(day), (" · “%s”" % L.title) if L and L.title != "" else ""])
-	var all := rows(r, 99)
+	var all := rows(r, 99, L.total_orders() if L else 0)
 	if all.size() > 6:
 		lines.append("…%d more tries" % (all.size() - 6))
 	for row in all.slice(maxi(0, all.size() - 6)):
 		lines.append("🟩".repeat(row[0]) + "⬛".repeat(row[1] - row[0]) + (" 📦" if row[2] else " 💥"))
 	var redos := maxi(int(r.get("attempts", 1)) - 1, 0)
-	var tail := "⏱️ %s" % clock(float(r.get("time", 0.0)))
+	var tail := "⏱️ %s" % clock(float(r.get("time", r.get("spent", 0.0))))
+	if out_of_tries(r):
+		tail += "   💥 out of tries"
 	if r.has("score"):
 		tail += "   🏁 %d points" % int(r["score"])
 	if untracked(r):
@@ -342,6 +366,6 @@ static func share_text(day: int, r: Dictionary, streak: int) -> String:
 		lines.append("%s %s" % [b["icon"], str(b["text"]).get_slice(" (", 0)])
 	if streak > 0:
 		lines.append("%s %d-day streak" % ["🔥".repeat(mini(streak, 7)), streak])
-	lines.append("")
-	lines.append(INVITE)
+	elif late(r):
+		lines.append("📅 Played from the archive")
 	return "\n".join(lines)

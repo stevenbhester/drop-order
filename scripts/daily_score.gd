@@ -12,6 +12,9 @@ extends CanvasLayer
 signal share_pressed
 signal stats_pressed
 signal done_pressed
+## "See the solve", on a day every try was spent on: play it again with unlimited hints and calls (nothing
+## about the day's result changes).
+signal solve_pressed
 ## The X on a card opened again from the daily screen: just put it away (stay on the daily screen).
 signal dismissed
 
@@ -23,6 +26,8 @@ const FOOT := 350.0          # room at the card's foot for the buttons
 
 var day := 0
 var animate := true
+## The brag bubble over Share (not on a past day's card, opened from the archive).
+var beg := true
 
 var _root: Control
 var _fx: Fx
@@ -39,15 +44,29 @@ var _done: JuicyButton
 var _x: CloseX
 var _buttons_in := false
 var _closing := false
+## Every try spent, never solved: the card says so, shows how far each try got, and still has Share and
+## Stats; under them, See the solve.
+var _missed := false
+var _tries: Array = []       # Daily.rows
+var _solve: JuicyButton
+const MISSED_ROW := 62.0
+const MISSED_FOOT := 210.0   # See the solve and its line, under the usual buttons
 
 
 func _ready() -> void:
 	layer = 72
 	var r := Progress.daily_record(day)
+	if Daily.late(r):
+		beg = false             # (played late, from the archive: no begging over it)
+	_missed = Daily.out_of_tries(r)
+	if _missed:
+		beg = false
+		var lv := Daily.puzzle_for(day)
+		_tries = Daily.rows(r, 6, lv.total_orders() if lv else 0)
 	for id in r.get("badges", []):
 		_rows.append(Daily.badge(str(id), int(r.get("streak", 0))))
 	_score = int(r.get("score", 0))
-	_beg_room = 130.0 if not r.get("shared", false) else 0.0
+	_beg_room = 130.0 if not r.get("shared", false) and beg else 0.0
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -71,6 +90,14 @@ func _ready() -> void:
 		stats_pressed.emit())
 	_done = _button("Get back to work", "", Palette.GOOD, Color.WHITE, 50)
 	_done.pressed.connect(_close)
+	_solve = _button("See the solve", "bulb", Game.HINT_GOLD, Color("2b2233"), 50)
+	_solve.pressed.connect(func():
+		if _closing:
+			return
+		_closing = true
+		Sfx.play("click")
+		solve_pressed.emit()
+		queue_free())
 	_x = CloseX.new()
 	_x.pressed.connect(func(): _close(animate))      # (opened again from the daily screen: it only closes)
 	_root.add_child(_x)
@@ -105,6 +132,9 @@ func _layout() -> Dictionary:
 	var avail := v.y - ins.x - ins.y - 80.0 - 300.0 - FOOT - _beg_room
 	var row_h := clampf(avail / maxf(_rows.size(), 1), 56.0, 86.0)
 	var h := 300.0 + row_h * _rows.size() + _beg_room + FOOT
+	if _missed:
+		row_h = MISSED_ROW
+		h = 300.0 + MISSED_ROW * _tries.size() + 20.0 + FOOT + MISSED_FOOT
 	var top := ins.x + maxf(40.0, (v.y - ins.x - ins.y - h) / 2.0)
 	return {"card": Rect2((v.x - w) / 2.0, top, w, h), "row_h": row_h}
 
@@ -141,6 +171,8 @@ func _process(delta: float) -> void:
 	for i in _dealt:
 		landed += int(_rows[i]["pts"])
 	_rolled = move_toward(_rolled, float(landed), delta * maxf(140.0, (landed - _rolled) * 9.0))
+	if _missed and _landed < 0.0 and _t >= 0.2 + 0.12 * _tries.size():
+		_landed = _t            # (no fanfare: the tries are in, then the buttons)
 	if _landed < 0.0 and _dealt >= _rows.size() and _rolled >= float(landed) - 0.5 and _t >= FIRST_AT + (_rows.size() - 1) * EVERY + 0.45:
 		# The total lands: a flourish.
 		_landed = _t
@@ -154,14 +186,17 @@ func _process(delta: float) -> void:
 			_fx.burst(c, col, 12, 700.0, 16.0)
 	if _landed >= 0.0 and not _buttons_in and _t >= _landed + 0.25:
 		_buttons_in = true
-		for b in [_share, _stats, _done]:
+		for b in ([_share, _stats, _done, _solve] if _missed else [_share, _stats, _done]):
 			b.visible = true
 			b.scale = Vector2.ZERO if animate else Vector2.ONE
 			if animate:
 				b.create_tween().tween_property(b, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		_share.breathe(true)
+		_share.breathe(not _missed)
 	# The buttons keep to the card's foot, the X to its corner (wherever the card is).
-	var y := card.end.y - FOOT + 30.0
+	var y := card.end.y - FOOT + 30.0 - (MISSED_FOOT if _missed else 0.0)
+	_solve.size = Vector2(card.size.x - 80.0, 120)
+	_solve.position = Vector2(card.position.x + 40.0, y + 310.0)
+	_solve.pivot_offset = _solve.size / 2.0
 	_share.size = Vector2(card.size.x - 80.0, 140)
 	_share.position = Vector2(card.position.x + 40.0, y)
 	var sw := floorf((card.size.x - 100.0) * 0.3)
@@ -212,7 +247,13 @@ func _draw_card() -> void:
 	DrawUtil.rrect(_root, card, Palette.CARD, 56)
 	var cx := card.get_center().x
 	var lv := Daily.puzzle_for(day)
-	_text("DAILY #%d%s" % [Daily.number(day), ("  ·  “%s”" % lv.title) if lv and lv.title != "" else ""], Vector2(cx, card.position.y + 60.0), 32, Palette.TEXT_SOFT)
+	var head := ("  ·  “%s”" % lv.title) if lv and lv.title != "" else ""
+	if Daily.late(Progress.daily_record(day)):
+		head = "  ·  played late, no streak"
+	_text("DAILY #%d%s" % [Daily.number(day), head], Vector2(cx, card.position.y + 60.0), 32, Palette.TEXT_SOFT)
+	if _missed:
+		_draw_missed(card)
+		return
 	# The score: it jumps a little as each badge lands, and pops (and turns gold) when the total's in.
 	var bump := 1.0
 	if _landed >= 0.0:
@@ -250,5 +291,37 @@ func _draw_card() -> void:
 		if flash > 0.0:
 			DrawUtil.rrect(_root, r, Color(1, 1, 1, 0.75 * flash), 20)
 	# Not shared yet today: the game, asking you to brag, over Share.
-	if _buttons_in and not Progress.daily_record(day).get("shared", false):
+	if _buttons_in and beg and not Progress.daily_record(day).get("shared", false):
 		Daily.draw_beg(_root, _share.position + Vector2(_share.size.x / 2.0, 0), Daily.beg(day), _t, clampf((_t - _landed - 0.6) / 0.3, 0.0, 1.0) if animate else 1.0)
+
+
+## The card for a day that got away: no score, how far each try got (a square a package, as the share has
+## them), and under the buttons a quiet line for See the solve.
+func _draw_missed(card: Rect2) -> void:
+	var cx := card.get_center().x
+	_text("Out of tries", Vector2(cx, card.position.y + 150.0), 96, Palette.TEXT)
+	_text("No streak today. It's still worth sharing.", Vector2(cx, card.position.y + 240.0), 32, Palette.TEXT_SOFT)
+	for ri in _tries.size():
+		var row: Array = _tries[ri]
+		var n := maxi(int(row[1]), 1)
+		var sq := minf(MISSED_ROW - 16.0, (card.size.x - 240.0) / n - 8.0)
+		var span := n * (sq + 8.0) - 8.0
+		var x0 := cx - (span + sq + 12.0) / 2.0
+		var y := card.position.y + 300.0 + ri * MISSED_ROW + MISSED_ROW / 2.0
+		for i in n:
+			var k := clampf((_t - 0.15 - ri * 0.12 - i * 0.03) / 0.25, 0.0, 1.0) if animate else 1.0
+			var s := sq * k
+			var at := Vector2(x0 + i * (sq + 8.0) + sq / 2.0, y)
+			DrawUtil.rrect(_root, Rect2(at - Vector2(s, s) / 2.0, Vector2(s, s)), GREEN if i < int(row[0]) else Color(Palette.TEXT, 0.14), s * 0.22)
+		var end := Vector2(x0 + span + 12.0 + sq / 2.0, y)
+		_root.draw_colored_polygon(Icons.star_points(end, sq * 0.5, sq * 0.24, 0.3), Palette.CRASH)
+	if _buttons_in:
+		# (Small, slanted: a whisper under the button.)
+		var line := "try again with unlimited hints"
+		var px := 30
+		var f := UiTheme.font()
+		var w := f.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+		var base := Vector2(cx - w / 2.0, _solve.position.y + _solve.size.y + 44.0)
+		_root.draw_set_transform_matrix(Transform2D(Vector2(1, 0), Vector2(-0.2, 1), Vector2(0.2 * base.y, 0)))
+		_root.draw_string(f, base, line, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Palette.TEXT_SOFT)
+		_root.draw_set_transform_matrix(Transform2D.IDENTITY)

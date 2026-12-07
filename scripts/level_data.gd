@@ -32,6 +32,12 @@ var gates := {}                  # road Vector2i -> colour: enterable only with 
 var hubs := {}                   # road Vector2i -> true: swaps the top two packages
 var ice := {}                    # road Vector2i -> true: no turning on it (leave the way you came in)
 var works := {}                  # road Vector2i -> int: roadworks, closed until that many deliveries are made
+var flips := {}                  # road Vector2i -> true: a tipper (token %): the whole load is turned upside down
+var limits := {}                 # road Vector2i -> int: a weigh bridge (token mN): crossable with N packages aboard or fewer
+var armor := 0                   # tire armor (jobs after 100, "armor": 1): how many times the van may bash over torn-up road
+var rubble := {}                 # road Vector2i -> true: torn up before the van got there (token x): only a bash crosses it
+var rings := {}                  # road Vector2i -> true: a roundabout (token "()"): it never tears up, however often it's driven
+var fragile := false             # some package here is fragile ("red!"): while it's on top, the van loads nothing
 var adjacent_houses := {}        # road Vector2i -> Array[int] of house indices
 var adjacent_shops := {}         # road Vector2i -> Array[int] of shop indices
 var house_roads: Array = []      # per house: Array[Vector2i] of touching road tiles
@@ -44,7 +50,7 @@ var gift := Vector2i(-1, -1)     # a road tile with a cosmetic on it (optional; 
 var gift_item := ""              # Cosmetics id, "key" (a key that opens a locked side road) or "headlights" (the van's first, level 2)
 var preview := false             # a sneak-peek level (harder than the release would have yet)
 var challenge := false           # a spike: much harder than its neighbours (an intro, a badge, a big win)
-var spice := 0                   # dailies: how hard today's is, 1 (mild) to 3 (spicy); 0 = not said
+var spice := 0                   # dailies: how hard today's is, 1 (mild) to 4 (a brain melter; every daily is 3 or 4 now); 0 = not said
 var errors: Array = []
 ## The most a level may start with aboard, and the most its winning route may ever carry (the truck's
 ## comfortable size; bigger levels get their packages from warehouses along the way).
@@ -67,6 +73,22 @@ static func fingerprint(d: Dictionary) -> int:
 	return hash(JSON.stringify(c, "", true))
 
 
+## A package's colour without its fragile mark ("red!" -> "red").
+static func base(c: String) -> String:
+	return c.trim_suffix("!")
+
+
+## Is this package fragile ("red!")? While a fragile package is on top, nothing can be loaded on it: pickups
+## the van passes stay shut, and a parking locker won't hand its package back (it will take the fragile one).
+static func is_fragile(c: String) -> bool:
+	return c.ends_with("!")
+
+
+## Does a package of colour `pkg` go to a house wanting `want`? The same colour (fragile or not).
+static func fits(pkg: String, want: String) -> bool:
+	return pkg != "" and base(pkg) == want
+
+
 static func from_dict(d: Dictionary, num: int) -> LevelData:
 	var L := LevelData.new()
 	L.number = num
@@ -79,6 +101,7 @@ static func from_dict(d: Dictionary, num: int) -> LevelData:
 	L.preview = bool(d.get("preview", false))
 	L.challenge = bool(d.get("challenge", false))
 	L.spice = int(d.get("spice", 0))
+	L.armor = maxi(0, int(d.get("armor", 0)))
 	var ew = d.get("exit_dir", null)
 	if ew is Array and ew.size() == 2:
 		L.exit_way = Vector2i(int(ew[0]), int(ew[1]))
@@ -106,7 +129,10 @@ static func from_dict(d: Dictionary, num: int) -> LevelData:
 
 	for c in d.get("stack", []):
 		var s := str(c)
-		L.stack.append(COLOR_CODES.get(s, s))
+		var frag := s.ends_with("!")
+		s = s.trim_suffix("!")
+		L.stack.append(str(COLOR_CODES.get(s, s)) + ("!" if frag else ""))
+		L.fragile = L.fragile or frag
 
 	L._index_neighbours()
 	L._validate()
@@ -136,6 +162,12 @@ func _parse_token(t: String, p: Vector2i) -> void:
 			hubs[p] = true
 		"~":
 			ice[p] = true
+		"%":
+			flips[p] = true
+		"x":
+			rubble[p] = true
+		"()":
+			rings[p] = true
 		"^", ">", "v", "<":
 			oneway[p] = ARROWS[t]
 		"L":
@@ -150,6 +182,14 @@ func _parse_token(t: String, p: Vector2i) -> void:
 			elif code == "c" and t.length() > 1 and t.substr(1).is_valid_int():
 				# Roadworks: closed until this many deliveries have been made.
 				works[p] = maxi(1, t.substr(1).to_int())
+			elif code == "m" and t.length() > 1 and t.substr(1).is_valid_int():
+				# A weigh bridge: crossable with this many packages aboard, or fewer.
+				limits[p] = maxi(0, t.substr(1).to_int())
+			elif t.length() == 2 and t[1] == "!" and code == code.to_upper() and COLOR_CODES.has(code.to_lower()):
+				# A pickup holding one fragile package.
+				cells[i] = Cell.SHOP
+				shops.append({"pos": p, "color": COLOR_CODES[code.to_lower()] + "!", "count": 1})
+				fragile = true
 			elif code == "w" and (t.length() == 1 or t.substr(1).is_valid_int()):
 				# A parcel locker: takes whatever package is on top (wN: that many).
 				cells[i] = Cell.HOUSE
@@ -218,8 +258,8 @@ func _validate() -> void:
 		# Nor a pickup beside a house of its own colour: the parcel would come aboard and go straight
 		# out again in one stop, which reads as a muddle.
 		for si in adjacent_shops.get(rp, []):
-			if cols.has(shops[si].color):
-				errors.append("road at %s is beside a %s pickup and a %s house" % [rp, shops[si].color, shops[si].color])
+			if cols.has(base(shops[si].color)):
+				errors.append("road at %s is beside a %s pickup and a %s house" % [rp, shops[si].color, base(shops[si].color)])
 				break
 	for rp in adjacent_lockers:
 		if adjacent_lockers[rp].size() > 1:
@@ -234,10 +274,16 @@ func _validate() -> void:
 			errors.append("the exit (E) must be on the map's edge")
 		if return_depot:
 			errors.append("a job can't have both an exit and a return to the depot")
+	for r in rings:
+		for dir in DIRS:
+			if rings.has(r + dir):
+				errors.append("roundabouts at %s and %s touch (the van could circle for ever)" % [r, r + dir])
+				break
 	for w in works:
 		if w == start:
 			errors.append("roadworks can't be on the start tile")
-	if bridges.has(start) or oneway.has(start) or gates.has(start) or hubs.has(start) or ice.has(start):
+	if bridges.has(start) or oneway.has(start) or gates.has(start) or hubs.has(start) or ice.has(start) \
+			or flips.has(start) or limits.has(start) or rubble.has(start) or rings.has(start):
 		errors.append("the start tile must be plain road")
 	if adjacent_houses.has(start) or adjacent_shops.has(start) or adjacent_lockers.has(start):
 		errors.append("a house/shop touches the start tile (the van only acts on tiles it drives onto)")
@@ -254,9 +300,9 @@ func _validate() -> void:
 			need[h.color] = need.get(h.color, 0) + h.order
 	var have := {}
 	for c in stack:
-		have[c] = have.get(c, 0) + 1
+		have[base(c)] = have.get(base(c), 0) + 1
 	for s in shops:
-		have[s.color] = have.get(s.color, 0) + s.count
+		have[base(s.color)] = have.get(base(s.color), 0) + s.count
 	var spare := 0
 	var ok := true
 	for c in have:
@@ -276,8 +322,8 @@ func _check_building(kind: String, p: Vector2i, roads: Array) -> void:
 	if roads.is_empty():
 		errors.append("%s at %s touches no road" % [kind, p])
 	for rp in roads:
-		if bridges.has(rp) or hubs.has(rp):
-			errors.append("%s at %s touches a bridge/hub" % [kind, p])
+		if bridges.has(rp) or hubs.has(rp) or flips.has(rp) or rings.has(rp):
+			errors.append("%s at %s touches a bridge/hub/tipper/roundabout" % [kind, p])
 
 
 func has_exit() -> bool:

@@ -1,5 +1,5 @@
 // Encodes a folder of PNG frames plus a WAV soundtrack into an H.264 + AAC .mp4 (plays on iPhone / in Messages).
-//   swiftc -O tools/ads/encode_mp4.swift -o <bin>; <bin> <frames dir> <audio.wav> <out.mp4> [fps] [max MB]
+//   swiftc -O tools/ads/encode_mp4.swift -o <bin>; <bin> <frames dir> <audio.wav> <out.mp4> [fps] [max MB] [Mbps]
 // With a max size, the video is encoded once at a bitrate that fits it (some apps cap attachments) and the
 // soundtrack is added without touching the picture again. Without one: 9 Mbps, then a best-quality export.
 import AVFoundation
@@ -15,6 +15,8 @@ let maxMB: Double? = a.count > 5 ? Double(a[5]) : nil
 let seconds = Double(files.count) / Double(fps)
 var bitrate = 9_000_000
 if let mb = maxMB { bitrate = min(bitrate, Int((mb * 8_000_000 / seconds - 200_000) * 0.95)) }
+// A 7th argument sets the picture's bitrate outright, in Mbps (a master copy: pass a big max size with it).
+if a.count > 6, let mbps = Double(a[6]) { bitrate = Int(mbps * 1_000_000) }
 
 // 1. Video only.
 let silent = out.deletingPathExtension().appendingPathExtension("video.mp4")

@@ -51,7 +51,16 @@ const PKG := {
 
 
 static func pkg(name: String) -> Color:
+	# (A fragile package, "red!": its colour. A two-tone one, "red+blue": its first colour; pkg2 the other.)
+	name = name.trim_suffix("!")
+	if "+" in name:
+		name = name.get_slice("+", 0)
 	return PKG.get(name, Color.MAGENTA)
+
+
+## The second colour of a two-tone package or duplex ("red+blue": blue). Transparent for a plain one.
+static func pkg2(name: String) -> Color:
+	return PKG.get(name.get_slice("+", 1), Color.MAGENTA) if "+" in name else Color(0, 0, 0, 0)
 
 
 ## Each package colour is a class of parcel (see DrawUtil.parcel).

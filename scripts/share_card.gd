@@ -147,10 +147,11 @@ func _draw_card(r: Dictionary) -> void:
 		_centered(c, "“%s”" % L.title, Vector2(w / 2.0, 290), 46, Color(1, 1, 1, 0.9))
 	# A row per try: a square per package, lit as far as that try got; a burst where it died, a parcel on the
 	# one that made it (Daily.rows: never the colours or the order).
-	var rows := Daily.rows(r, 5)
-	var band := 210.0
+	var missed := Daily.out_of_tries(r)
+	var rows := Daily.rows(r, 6 if missed else 5, L.total_orders() if L else 0)
+	var band := 280.0 if missed else 210.0      # (six rows, and no badge under them to keep room for)
 	var row_h := minf(96.0, band / maxf(rows.size(), 1))
-	var y0 := 450.0 - row_h * (rows.size() - 1) / 2.0
+	var y0 := (470.0 if missed else 450.0) - row_h * (rows.size() - 1) / 2.0
 	for ri in rows.size():
 		var row: Array = rows[ri]
 		var n := maxi(int(row[1]), 1)
@@ -173,12 +174,14 @@ func _draw_card(r: Dictionary) -> void:
 			c.draw_colored_polygon(Icons.star_points(end, sq * 0.3 * ke, sq * 0.14 * ke, 0.3), Color("ffd93d"))
 	# Stats.
 	var redos := maxi(int(r.get("attempts", 1)) - 1, 0)
-	var stat := Daily.clock(float(r.get("time", 0.0)))
-	if r.has("score"):
+	var stat := Daily.clock(float(r.get("time", r.get("spent", 0.0))))
+	if missed:
+		stat += "   ·   out of tries"
+	elif r.has("score"):
 		stat += "   ·   %d points" % int(r["score"])
 	elif Daily.untracked(r):
 		stat += "   ·   %s" % ("no redos" if redos == 0 else ("1 redo" if redos == 1 else "%d redos" % redos))
-	_centered(c, stat, Vector2(w / 2.0, 610), 52, Color.WHITE)
+	_centered(c, stat, Vector2(w / 2.0, 660 if missed else 610), 52, Color.WHITE)
 	# The most impressive badge, as a gold pill under it.
 	var best := Daily.showoff(r)
 	if best != "":
@@ -196,6 +199,8 @@ func _draw_card(r: Dictionary) -> void:
 			var fx := w / 2.0 + (i - (flames - 1) / 2.0) * 70.0
 			AnimeFire.draw_flame(c, Vector2(fx, 870), 56, 84 + 6.0 * i, _t, i * 1.7, AnimeFire.palette(streak + 2))
 		_centered(c, "%d-day streak!" % streak, Vector2(w / 2.0, 925), 58, Color("fff3c4"), 10)
+	elif Daily.late(Progress.daily_record(day)):
+		_centered(c, "Played from the archive", Vector2(w / 2.0, 860), 40, Color(1, 1, 1, 0.8))
 	else:
 		_centered(c, "Solve tomorrow's to start a streak", Vector2(w / 2.0, 860), 40, Color(1, 1, 1, 0.8))
 	_centered(c, "Think you can beat it?", Vector2(w / 2.0, 1000), 40, Color(1, 1, 1, 0.8))

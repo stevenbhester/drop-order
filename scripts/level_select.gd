@@ -35,7 +35,7 @@ func _ready() -> void:
 
 	map = RoadMap.new()
 	map.setup(levels)
-	map.stop_pressed.connect(func(i: int): level_chosen.emit(i))
+	map.stop_pressed.connect(_stop_chosen)
 	map.side_pressed.connect(_detour_card)
 	map.chest_pressed.connect(_open_chest)
 	map.reset_pressed.connect(func():
@@ -193,6 +193,11 @@ func _advance_run(from_i: int, to_i: int) -> void:
 		await map.drive_done
 	if not is_inside_tree():
 		return
+	# Past the route's last checkpoint: a chest nobody drives by, with the tire armor in it.
+	if levels[to_i].number >= Progress.ARMOR_FROM:
+		await _armor_chest()
+		if not is_inside_tree():
+			return
 	# Just opened up the daily: its intro first (and if they try it, that's where they go).
 	if await daily_intro():
 		return
@@ -270,6 +275,9 @@ func _through_checkpoint(from_i: int, to_i: int) -> bool:
 	map.drive_from_gate(zk, to_i)
 	await map.drive_done
 	_at_checkpoint = false
+	if is_inside_tree() and levels[to_i].number >= Progress.ARMOR_FROM:
+		# Through the route's last checkpoint: the chest with the tire armor in it, there and then.
+		await _armor_chest()
 	return is_inside_tree()
 
 
@@ -299,6 +307,38 @@ func _detour_card(id: String) -> void:
 	card.detour_only = true
 	card.detour_pressed.connect(func(): side_chosen.emit(id))
 	add_child(card)
+
+
+## The tire armor's chest. It isn't on the map to be tapped or missed: it drops in and opens by itself just
+## past the checkpoint into the first zone after the route (or before any job from there on, for a save that
+## got that far without it), and what's in it gets its own small card (ArmorCard).
+func _armor_chest() -> void:
+	if Progress.has_armor() or (Progress.auto and not OS.get_cmdline_user_args().has("--armor-chest")):
+		return
+	for c in get_children():
+		if c is ChestCard:
+			return
+	Progress.grant_armor()
+	var card := ChestCard.new()
+	card.got = {"armor": true}
+	card.title = "FROM THE WHOLE TOWN"
+	add_child(card)
+	await card.closed
+	if not is_inside_tree():
+		return
+	var ac := ArmorCard.new()
+	add_child(ac)
+	await ac.closed
+
+
+## A job tapped on the map (not the next one's card): from the armor's zone on, its chest comes first.
+func _stop_chosen(i: int) -> void:
+	if levels[i].number >= Progress.ARMOR_FROM and not Progress.has_armor() and Zones.level_open(levels[i].number) \
+			and not Checkpoint.due(levels[i].number):
+		await _armor_chest()
+		if not is_inside_tree():
+			return
+	level_chosen.emit(i)
 
 
 func _open_chest(n: int) -> void:

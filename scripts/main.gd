@@ -70,7 +70,16 @@ func _ready() -> void:
 		if a == "--og" or a.begins_with("--og="):
 			# Debug: the OG 100's list, or (--og=N) straight into old level N.
 			og_arg = a
-	if og_arg == "--og":
+	var lab_arg := ""
+	for a in args:
+		if a == "--lab" or a.begins_with("--lab="):
+			# Debug: the Test track's list, or (--lab=N) straight into its job N.
+			lab_arg = a
+	if lab_arg == "--lab":
+		show_lab()
+	elif lab_arg != "":
+		_start_lab(lab_arg.trim_prefix("--lab=").to_int() - 1)
+	elif og_arg == "--og":
 		show_og()
 	elif og_arg != "":
 		_start_og(og_arg.trim_prefix("--og=").to_int() - 1)
@@ -91,6 +100,8 @@ func _ready() -> void:
 		_start_side(side_id, pan)
 	elif args.has("--select"):
 		show_select()
+	elif args.has("--daily-archive"):
+		show_archive()
 	elif args.has("--daily"):
 		if direct:
 			play_daily()
@@ -151,6 +162,21 @@ func _ready() -> void:
 				picks.append(id)
 			print("AD PICKS: ", " ".join(picks))
 	for a in args:
+		if a.begins_with("--party="):
+			# Debug: a milestone's party, then its brag card, over whatever's showing (--party=100).
+			var party := MilestoneParty.new()
+			party.job = a.trim_prefix("--party=").to_int()
+			party.done.connect(func():
+				var mc := MilestoneCard.new()
+				mc.job = party.job
+				add_child(mc))
+			add_child.call_deferred(party)
+		elif a.begins_with("--milestone-card="):
+			# Debug: just the brag card (--milestone-card=50).
+			var mc := MilestoneCard.new()
+			mc.job = a.trim_prefix("--milestone-card=").to_int()
+			add_child.call_deferred(mc)
+	for a in args:
 		if a.begins_with("--rush-card="):
 			# Debug: the card for a detour's rush ("undos" or "hints").
 			var rc := RushCard.new()
@@ -187,6 +213,8 @@ func _ready() -> void:
 func open_options(from: Node = null) -> OptionsMenu:
 	var m := OptionsMenu.new()
 	m.feedback_pressed.connect(open_feedback.bind(from))
+	# (Once the card has closed: it may have been opened from a job, which the Test track replaces.)
+	m.lab_pressed.connect(func(): m.closed.connect(show_lab, CONNECT_ONE_SHOT))
 	m.reset_pressed.connect(func():
 		Progress.reset()
 		LevelStats.wins = 0
@@ -242,10 +270,30 @@ func _offer_changes() -> void:
 	add_child(ChangesCard.new())
 
 
+## The "New in this build" card: once per build, on the first quiet title after the update. Someone who has
+## only just started (no jobs done) never gets it: nothing changed for them.
+func _offer_build_notes() -> void:
+	if Version.BUILD_NOTES.is_empty() or Progress.seen_build >= Version.BUILD or Progress.auto:
+		return
+	if Progress.completed.is_empty():
+		Progress.see_build(Version.BUILD)
+		return
+	if not (screen is TitleScreen) or (screen as TitleScreen).quiet:
+		return
+	for c in get_children():
+		# (A StudioCard still here is on its way out: the title stops being quiet as it starts to go.)
+		if c is PatchNotes or c is OptionsMenu or c is FeedbackCard or c is UpdateCard or c is ChangesCard:
+			return
+	var p := PatchNotes.new()
+	p.build_only = true
+	add_child(p)
+
+
 ## Offers the newer build when the player's on the title with nothing else open: once a launch, and again if
 ## they come back to the game hours later.
 func _offer_update() -> void:
 	_offer_changes()
+	_offer_build_notes()
 	if not UpdateCheck.available() or not (screen is TitleScreen) or (screen as TitleScreen).quiet:
 		return
 	var build := int(UpdateCheck.latest.get("build", 0))
@@ -321,11 +369,16 @@ func _on_settings() -> void:
 
 ## The phone's screen can run at 120 fps; this is a puzzle, so it runs at 60 while things move and drops to
 ## 30 when nobody's touched it for a moment and nothing's driving or popping up (most of play is thinking).
-## That keeps the phone cool and the battery going: half the frames, then half again.
+## That keeps the phone cool and the battery going: half the frames, then half again. A long think (nothing
+## touched for DEEP_AFTER seconds) drops to 20: only slow pulses are moving by then, and the first touch brings
+## it straight back. (Not on the title: its street keeps time with the theme.)
 const FPS_ACTIVE := 60
 const FPS_IDLE := 30
+const FPS_DEEP := 20
 const IDLE_AFTER := 2.0
+const DEEP_AFTER := 8.0
 var _last_touch := 0.0
+var _perf := OS.get_cmdline_user_args().has("--perf")
 
 
 func _input(event: InputEvent) -> void:
@@ -361,15 +414,31 @@ func _pace() -> void:
 					calm = false
 					break
 	var want := FPS_IDLE if calm else FPS_ACTIVE
+	if calm and not (screen is TitleScreen) and Time.get_ticks_msec() / 1000.0 - _last_touch > DEEP_AFTER:
+		want = FPS_DEEP
 	if Engine.max_fps != want:
 		Engine.max_fps = want
 
 
 func _process(_delta: float) -> void:
+	# Debug: "-- --perf" prints, every two seconds, how fast it's running and how much it's drawing a frame.
+	if _perf and Engine.get_process_frames() % 120 == 0:
+		print("[perf] %d fps (limit %d), %d draw calls, %d triangles" % [int(Performance.get_monitor(Performance.TIME_FPS)), Engine.max_fps,
+			int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))])
 	_pace()
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		# Android's back gesture (project.godot: quit_on_go_back is off, so it never just closes the game):
+		# the same as Escape, which in a job opens its menu. Elsewhere it does nothing for now.
+		for pressed in [true, false]:
+			var k := InputEventKey.new()
+			k.keycode = KEY_ESCAPE
+			k.physical_keycode = KEY_ESCAPE
+			k.pressed = pressed
+			Input.parse_input_event(k)
+		return
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		Notify.refresh(Progress)
 		_let_go_of_touches()
@@ -431,9 +500,27 @@ func play(i: int) -> void:
 		var cp := Checkpoint.new()
 		cp.zone = Zones.of(n)
 		_put(cp)
-		cp.done.connect(_start.bind(i, false))
+		cp.done.connect(_armor_chest_then.bind(n, _start.bind(i, false)))
 		return
-	_start(i, false)
+	_armor_chest_then(n, _start.bind(i, false))
+
+
+## Off the map (Play on the title, Next on a win): the tire armor's chest all the same, before the first job
+## that has it (LevelSelect._armor_chest is the map's own). Then `then`.
+func _armor_chest_then(n: int, then: Callable) -> void:
+	if n < Progress.ARMOR_FROM or Progress.has_armor() or Progress.auto:
+		then.call()
+		return
+	Progress.grant_armor()
+	var card := ChestCard.new()
+	card.got = {"armor": true}
+	card.title = "FROM THE WHOLE TOWN"
+	_put(card)
+	await card.closed
+	var ac := ArmorCard.new()
+	_put(ac)
+	await ac.closed
+	then.call()
 
 
 ## Opens level `i` (a retry is already paid for in the game; `paid` just shows the charge).
@@ -498,6 +585,52 @@ func _start_og(i: int) -> void:
 	g.level_requested.connect(_start_og)
 	g.retry_requested.connect(func(j): _start_og(j))
 	g.menu_requested.connect(show_og)
+	_swap(g)
+
+
+## The Test track: prototype jobs for rules being tried (levels/lab.json), from Options > Testers. Played
+## like the OG levels: free, and nothing on the real road changes.
+var _lab_levels: Array = []
+var _lab_kinds: Array = []
+var _lab_solved := {}
+
+func lab_levels() -> Array:
+	if _lab_levels.is_empty():
+		var data = JSON.parse_string(FileAccess.get_file_as_string("res://levels/lab.json"))
+		if data is Dictionary:
+			var list: Array = data.get("levels", [])
+			for i in list.size():
+				_lab_levels.append(LevelData.from_dict(list[i], i + 1))
+				_lab_kinds.append(str(list[i].get("lab", "")))
+	return _lab_levels
+
+
+func show_lab() -> void:
+	_reshow = show_lab
+	var s := LabScreen.new()
+	s.setup(lab_levels(), _lab_kinds)
+	s.level_chosen.connect(_start_lab)
+	s.back_pressed.connect(show_title)
+	_swap(s)
+
+
+func _start_lab(i: int) -> void:
+	var list := lab_levels()
+	if list.is_empty():
+		show_title()
+		return
+	i = clampi(i, 0, list.size() - 1)
+	if not _lab_solved.has(i):
+		_lab_solved[i] = Solver.solve(list[i])
+	_reshow = Callable()
+	var g := Game.new()
+	g.og = true
+	g.lab = true
+	g.setup(list[i], i, list.size(), _lab_solved[i])
+	g.options_requested.connect(open_options.bind(g))
+	g.level_requested.connect(_start_lab)
+	g.retry_requested.connect(func(j): _start_lab(j))
+	g.menu_requested.connect(show_lab)
 	_swap(g)
 
 
@@ -569,17 +702,25 @@ func _start_side(id: String, pan := Vector2i.ZERO) -> void:
 	_swap(g)
 
 
-## Today's puzzle. Each start counts as an attempt (the first is free of redos); unsolved, it costs gas.
-func play_daily() -> void:
-	var day := Daily.today()
-	if not Progress.daily_attempt(day):
-		show_daily()            # (every try spent: nothing to start)
+## Today's puzzle (or day `day`'s, from the archive). Each start counts as an attempt (the first is free of
+## redos); unsolved, it costs gas. A past day is played late: never in the streak (Daily.late).
+func play_daily(day := -1) -> void:
+	if day < 0:
+		day = Daily.today()
+	if not Progress.daily_attempt(day, day < Daily.today()):
+		show_daily(day)            # (every try spent: nothing to start)
 		return
-	_start_daily(false)
+	_start_daily(false, day)
 
 
-func _start_daily(paid := false) -> void:
-	var day := Daily.today()
+## A daily every try was spent on, again as practice ("See the solve": free hints and calls, nothing kept).
+func play_daily_practice(day := -1) -> void:
+	_start_daily(false, day, true)
+
+
+func _start_daily(paid := false, day := -1, practice := false) -> void:
+	if day < 0:
+		day = Daily.today()
 	var L := Daily.puzzle_for(day)
 	var key := "daily%d" % L.number
 	if not solved.has(key):
@@ -587,26 +728,43 @@ func _start_daily(paid := false) -> void:
 	_reshow = Callable()
 	var g := Game.new()
 	g.daily_day = day
+	g.practice = practice
 	g.charged = paid
 	g.options_requested.connect(open_options.bind(g))
 	g.setup(L, 0, 1, solved[key])
-	g.retry_requested.connect(func(_i): _start_daily(g.retry_paid))
-	g.daily_menu_requested.connect(show_daily)
+	g.retry_requested.connect(func(_i): _start_daily(g.retry_paid, day, practice))
+	g.practice_requested.connect(play_daily_practice.bind(day))
+	g.daily_menu_requested.connect(show_daily.bind(day))
 	g.work_requested.connect(show_work)
-	g.menu_requested.connect(show_daily)
+	g.menu_requested.connect(show_daily.bind(day))
 	_swap(g)
 
 
-func show_daily() -> void:
+## The daily's screen: today's, or a past day's (from the archive: Back goes to the archive).
+func show_daily(day := -1) -> void:
 	if not Daily.unlocked():
 		show_select()
 		return
-	_reshow = show_daily
+	if day >= Daily.today():
+		day = -1
+	_reshow = show_daily.bind(day)
 	var d := DailyScreen.new()
-	d.play_pressed.connect(play_daily)
-	d.back_pressed.connect(show_title)
+	d.day = day
+	d.play_pressed.connect(play_daily.bind(day))
+	d.practice_pressed.connect(play_daily_practice.bind(day))
+	d.back_pressed.connect(show_title if day < 0 else show_archive)
 	d.work_pressed.connect(show_work)
+	d.archive_pressed.connect(show_archive)
 	_swap(d)
+
+
+## Every past daily (DailyArchive): tap one to see it, or play it if it was missed.
+func show_archive() -> void:
+	_reshow = show_archive
+	var a := DailyArchive.new()
+	a.day_pressed.connect(show_daily)
+	a.back_pressed.connect(show_daily.bind(-1))
+	_swap(a)
 
 
 ## "Get back to work" after the daily: the map, with the card up for the job the van's at.
@@ -664,6 +822,28 @@ func show_select() -> void:
 	_swap(s)
 
 
+## The tune for a screen (Music): the map's everywhere but in a puzzle; in one, the tune for its kind. A job
+## goes by its flavour (what kind of puzzle the level engine made it), a detour by its twist.
+const TWIST_MUSIC := {"fuel": "fuel", "melt": "melt", "one_shot": "nobrakes", "fog": "fog", "mega": "mega", "boss": "boss"}
+
+func _music_for(s: Node) -> String:
+	if not (s is Game):
+		return "sunrise"
+	var g := s as Game
+	var track := ""
+	if g._speedrun():
+		track = "speedrun"
+	elif not g.side.is_empty():
+		track = TWIST_MUSIC.get(g._twist(), "")
+	elif g.daily_day >= 0:
+		track = "daily"
+	elif g._boss_level() and g.level.flavor != "hoard":
+		track = "boss"              # (his warehouse jobs at the very end have their own, bigger tune)
+	elif g.level != null:
+		track = g.level.flavor
+	return track if Music.has(track) else "sunrise"
+
+
 func _swap(next: Node) -> void:
 	if screen:
 		screen.process_mode = Node.PROCESS_MODE_DISABLED
@@ -675,10 +855,10 @@ func _swap(next: Node) -> void:
 			create_tween().tween_property(_cover, "color:a", 0.0, 0.3)
 	screen = next
 	_put(next)
-	# The title has its own theme; everywhere else gets the background music.
+	# The title has its own theme; everywhere else gets the background music: its own for each kind of puzzle.
 	if next is TitleScreen:
 		Music.stop()
 	else:
-		Music.play("sunrise")
+		Music.play(_music_for(next))
 	# A breadcrumb for bug reports (the log rides along with them).
 	print("[screen] %s" % Feedback.where_of(next))

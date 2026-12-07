@@ -6,3 +6,7 @@ build/
 
 # Ad renders (tools/ads/render.sh makes them; too big for the repo)
 ads/*.mp4
+
+# The submission pack (tools/ads/demo.sh): big videos of an unreleased build, not for a public repo.
+ads/pitch/
+ads/tiktok/

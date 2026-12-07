@@ -1,0 +1,251 @@
+{
+ "levels": [
+  {
+   "title": "Flip Side",
+   "lab": "tipper",
+   "no_revisit": true,
+   "map": [
+    "#  #  S  .  #",
+    "#  g  #  b  #",
+    "#  #  #  r  #",
+    "#  .  #  g  #",
+    "#  #  %  #  #"
+   ],
+   "stack": [
+    "green",
+    "blue",
+    "red",
+    "green"
+   ]
+  },
+  {
+   "title": "Bottoms Up",
+   "lab": "tipper",
+   "no_revisit": true,
+   "map": [
+    "#  #  #  r  .",
+    "#  b  b  .  .",
+    "%  #  #  #  #",
+    "#  .  #  g  #",
+    "#  #  #  #  #",
+    "#  .  #  r  #",
+    "#  #  #  .  S"
+   ],
+   "stack": [
+    "blue",
+    "blue",
+    "red",
+    "green",
+    "red"
+   ]
+  },
+  {
+   "title": "Upside Town",
+   "lab": "tipper",
+   "no_revisit": true,
+   "map": [
+    "#  #  #  #  #  #  #",
+    "#  .  r  .  b  b  #",
+    "#  #  #  #  #  .  #",
+    "#  .  #  g  #  b  #",
+    "#  #  %  #  #  #  #",
+    "#  .  #  .  g  r  #",
+    "S  #  #  #  #  #  #"
+   ],
+   "stack": [
+    "green",
+    "green",
+    "red",
+    "blue",
+    "blue",
+    "red",
+    "blue"
+   ]
+  },
+  {
+   "title": "Travel Light",
+   "lab": "weigh",
+   "no_revisit": true,
+   "map": [
+    "#  #  S  #  #",
+    "#  .  #  r  #",
+    "#  #  #  #  #",
+    "#  b  r  g  #",
+    "#  #  #  m2 #"
+   ],
+   "stack": [
+    "blue",
+    "green",
+    "red",
+    "red"
+   ]
+  },
+  {
+   "title": "One Too Many",
+   "lab": "weigh",
+   "no_revisit": true,
+   "map": [
+    "#  #  #  m1 #",
+    "#  r  R  g  #",
+    "#  .  #  #  #",
+    "#  .  #  b  #",
+    "#  #  #  #  #",
+    "#  g  #  r  #",
+    "#  #  #  #  S"
+   ],
+   "stack": [
+    "green",
+    "blue",
+    "red",
+    "green"
+   ]
+  },
+  {
+   "title": "Dead Weight",
+   "lab": "weigh",
+   "no_revisit": true,
+   "map": [
+    "#  #  #  #  #  #  #",
+    "#  .  #  g  R  r  #",
+    "S  #  #  #  #  #  m2",
+    "#  b  #  r  #  g  #",
+    "#  #  #  #  #  G  #",
+    "#  .  #  .  #  g  #",
+    "#  #  #  #  #  g  #"
+   ],
+   "stack": [
+    "green",
+    "green",
+    "red",
+    "blue",
+    "green"
+   ]
+  },
+  {
+   "title": "Glass Act",
+   "lab": "fragile",
+   "no_revisit": true,
+   "armor": 1,
+   "map": [
+    "g . b . #",
+    "# # # # #",
+    "# B # r #",
+    "# # # g #",
+    "# . # . .",
+    "# S # # #"
+   ],
+   "stack": [
+    "green!",
+    "red",
+    "green!"
+   ]
+  },
+  {
+   "title": "Packing Peanuts",
+   "lab": "fragile",
+   "no_revisit": true,
+   "armor": 1,
+   "map": [
+    ". . r # .",
+    ". # # # b",
+    "# # B! # g",
+    "g # # S #",
+    "# # . # .",
+    ". # # # .",
+    ". . . . ."
+   ],
+   "stack": [
+    "red",
+    "green",
+    "green!"
+   ]
+  },
+  {
+   "title": "Mind the Vase",
+   "lab": "fragile",
+   "no_revisit": true,
+   "armor": 1,
+   "map": [
+    ". . g # # #",
+    "g . . # . #",
+    "# # # # # #",
+    "# b Y # G! #",
+    "# # # # # #",
+    "# . g # b #",
+    "S # # # # #",
+    ". . . y # ."
+   ],
+   "stack": [
+    "blue",
+    "green!",
+    "blue",
+    "green"
+   ]
+  },
+  {
+   "title": "Break Through",
+   "lab": "armor",
+   "no_revisit": true,
+   "map": [
+    "#  #  S  #  #",
+    "#  r  #  .  #",
+    "#  g  #  #  #",
+    "#  .  b  r  #",
+    "#  #  #  #  #"
+   ],
+   "stack": [
+    "green",
+    "red",
+    "red",
+    "blue"
+   ],
+   "armor": 1
+  },
+  {
+   "title": "Second Pass",
+   "lab": "armor",
+   "no_revisit": true,
+   "map": [
+    "#  #  #  g  .",
+    "#  .  #  b  g",
+    "#  #  S  #  #",
+    "#  .  #  .  #",
+    "#  #  #  #  #",
+    "#  .  #  r  g",
+    "#  #  #  #  #"
+   ],
+   "stack": [
+    "red",
+    "green",
+    "green",
+    "blue",
+    "green"
+   ],
+   "armor": 1
+  },
+  {
+   "title": "Cross Purposes",
+   "lab": "armor",
+   "no_revisit": true,
+   "map": [
+    "#  #  #  #  #  #  #",
+    "#  g  #  .  b  .  #",
+    "#  .  #  r  #  g  #",
+    "#  .  .  .  #  r  #",
+    "#  .  #  #  #  #  S",
+    "#  .  #  r  #  g  #",
+    "#  #  #  .  #  #  #"
+   ],
+   "stack": [
+    "red",
+    "green",
+    "blue",
+    "green",
+    "red",
+    "green",
+    "red"
+   ],
+   "armor": 1
+  }
+ ]
+}

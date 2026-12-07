@@ -85,7 +85,12 @@ fi
 echo "$(wc -l < $list | tr -d ' ') runs, $JOBS at a time, at ${TS}x ($kind)"
 export G out TS
 # (A run that crashes mustn't stop the queue: the shell outlives it and always says it's fine.)
-xargs -P $JOBS -L 1 zsh -c 'n=$1; shift; "$G" --headless --path . --quit-after 100000 -- "$@" --test-speed=$TS > "$out/$n.txt" 2>&1; echo "EXIT $?" >> "$out/$n.txt"; exit 0' _ < $list
+# Each run gets RUN_LIMIT seconds (default 420); one that hangs is killed and shows as "no result (exit 124)"
+# instead of holding up the whole suite.
+LIMIT=()
+command -v timeout >/dev/null && LIMIT=(timeout ${RUN_LIMIT:-420})
+export LIM="${LIMIT[*]}"
+xargs -P $JOBS -L 1 zsh -c 'n=$1; shift; ${=LIM} "$G" --headless --path . --quit-after 100000 -- "$@" --test-speed=$TS > "$out/$n.txt" 2>&1; echo "EXIT $?" >> "$out/$n.txt"; exit 0' _ < $list
 
 # Runs that crashed, or ended without saying how they went.
 for f in $out/*.txt(N); do

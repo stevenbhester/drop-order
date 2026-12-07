@@ -10,10 +10,19 @@ var tile := 100.0
 var color := Color.WHITE
 var house: House
 var _t := 0.0
+## The two rings, each drawn once at the rim's size and then only scaled and faded. (They used to be drawn
+## again every frame, eleven of them on a big job: a noticeable share of what the game cost at rest.)
+var _rings: Array[Node2D] = []
 
 
 func _ready() -> void:
 	_t = randf() * PERIOD
+	for k in 2:
+		var ring := Node2D.new()
+		ring.draw.connect(func(): ring.draw_arc(Vector2.ZERO, tile * 0.42, 0, TAU, 40, color, tile * 0.035, true))
+		add_child(ring)
+		_rings.append(ring)
+	_pose()
 
 
 func _process(delta: float) -> void:
@@ -22,11 +31,11 @@ func _process(delta: float) -> void:
 		visible = on
 	if on:
 		_t += delta
-		queue_redraw()
+		_pose()
 
 
-func _draw() -> void:
-	for k in 2:
+func _pose() -> void:
+	for k in _rings.size():
 		var u := fmod(_t / PERIOD + k * 0.5, 1.0)
-		var r := tile * lerpf(0.42, 0.2, u)
-		draw_arc(Vector2.ZERO, r, 0, TAU, 40, Color(color, 0.4 * sin(PI * u)), tile * 0.035, true)
+		_rings[k].scale = Vector2.ONE * lerpf(1.0, 0.2 / 0.42, u)
+		_rings[k].modulate.a = 0.4 * sin(PI * u)

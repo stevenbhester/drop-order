@@ -14,10 +14,14 @@ const LANDS := 0.35
 const EACH := 0.4               # between one thing coming out and the next
 const WOOD := Color("b8733a")
 const BAND := Color("ffcf4d")
+## What a chest's cosmetic is called as it comes out, by its kind.
+const CHEST_WORDS := {"ride": "and a ride!", "trail": "and a trail!", "paint": "and a paint job!", "controls": "and new buttons!",
+	"queue": "and a new line!", "package": "and new packages!", "road": "and a new road!", "building": "and new buildings!"}
 
 ## What the chest gave: {gas, coins, hat, cashed, hints, jets}.
 var got := {}
 var level_number := 0
+var title := ""                 # (in place of "JOB n CHEST")
 
 var _t := 0.0
 var _c := Vector2.ZERO
@@ -43,10 +47,12 @@ func _ready() -> void:
 		_loot.append({"icon": "coin", "col": Palette.STAR_GOLD, "text": "+%s Dollaroos" % Progress.commas(int(got["coins"])), "ink": Color("ffe08a")})
 	if int(got.get("hints", 0)) > 0:
 		_loot.append({"icon": "bulb", "col": Color("fff3a0"), "text": "+%d hint%s" % [int(got["hints"]), "" if int(got["hints"]) == 1 else "s"], "ink": Color("fff3a0")})
+	if got.get("armor", false):
+		_loot.append({"icon": "star", "col": Palette.STAR_GOLD, "text": "TIRE ARMOR!", "ink": Color("ffe08a")})
 	if got.get("jets", false):
 		_loot.append({"icon": "jump", "col": Color("ff9d5c"), "text": "JUMP JETS!", "ink": Color("ffb37a")})
 	if str(got.get("hat", "")) != "":
-		_loot.append({"icon": "gift", "col": Color("ffb3d9"), "text": "and a ride!" if Cosmetics.kind_of(str(got["hat"])) == "ride" else "and a hat!", "ink": Color("ffb3d9")})
+		_loot.append({"icon": "gift", "col": Color("ffb3d9"), "text": CHEST_WORDS.get(Cosmetics.kind_of(str(got["hat"])), "and a hat!"), "ink": Color("ffb3d9")})
 	_fx = Fx.new()
 	add_child(_fx)
 	_ok = JuicyButton.new()
@@ -164,7 +170,7 @@ func _draw() -> void:
 		var flash := clampf(1.0 - since / 0.25, 0.0, 1.0)
 		if flash > 0.0:
 			draw_circle(_c, 520.0, Color(1, 1, 0.9, 0.18 * flash))
-	_text("JOB %d CHEST" % level_number, Vector2(v.x / 2.0, _c.y - 330.0), 46, Color.WHITE)
+	_text(title if title != "" else "JOB %d CHEST" % level_number, Vector2(v.x / 2.0, _c.y - 330.0), 46, Color.WHITE)
 	# The chest: drops in, lands with a squash, rattles harder and harder, light under the lid.
 	var drop := _ease(_t / LANDS)
 	var c := _c + Vector2(0, -700.0 * (1.0 - drop))

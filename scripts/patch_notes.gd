@@ -5,13 +5,19 @@ extends CanvasLayer
 
 signal closed
 
+## Just this build's changes (Version.BUILD_NOTES), the card the title opens once after an update.
+var build_only := false
+
 var _root: Control
 var _card: PanelContainer
 
 
 func _ready() -> void:
 	layer = 80
-	Progress.see_version(Version.NUMBER)
+	if build_only:
+		Progress.see_build(Version.BUILD)
+	else:
+		Progress.see_version(Version.NUMBER)
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -43,7 +49,8 @@ func _ready() -> void:
 	col.add_theme_constant_override("separation", 18)
 	_card.add_child(col)
 	var head := HBoxContainer.new()
-	var title := _label("What's new", 72, Palette.TEXT)
+	var title := _label("New in this build" if build_only else "What's new", 64 if build_only else 72, Palette.TEXT)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	var done := JuicyButton.new()
@@ -63,7 +70,11 @@ func _ready() -> void:
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 10)
 	scroll.add_child(list)
-	for i in Version.NOTES.size():
+	if build_only:
+		list.add_child(_heading({"version": Version.NUMBER, "name": "Build %d" % Version.BUILD}, true))
+		for n in Version.BUILD_NOTES:
+			list.add_child(_bullet(n, true))
+	for i in (0 if build_only else Version.NOTES.size()):
 		var rel: Dictionary = Version.NOTES[i]
 		var latest := i == 0
 		if i > 0:

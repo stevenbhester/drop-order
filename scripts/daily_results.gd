@@ -43,10 +43,13 @@ static func payload(day: int) -> Dictionary:
 
 
 ## Send the day's result (after a solve, or the last try spent). Never under the self-tests, unless they
-## point it somewhere (--daily-url).
+## point it somewhere (--daily-url). Never a day played from the archive (Daily.late): the server's numbers
+## are how everyone did on the day, and a late play isn't that.
 static func send(day: int) -> void:
 	if DebugRemote.on():
 		return              # (a simulated playtest: nothing's sent or kept)
+	if Daily.late(Progress.daily_record(day)):
+		return
 	if Progress.auto and base() == BASE:
 		return
 	var q := _read()

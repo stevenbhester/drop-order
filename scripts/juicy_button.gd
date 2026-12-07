@@ -44,7 +44,7 @@ var locked := false:
 var flame := 0:
 	set(v):
 		flame = v
-		set_process(flame > 0 or turbo)
+		set_process(flame > 0 or turbo or _skin_on())
 		queue_redraw()
 ## Turbo: full of fuel (marbled like GasLine's), bubbling, a shine sweeping across, the label in white. For
 ## Hint and Undo once a tank has made them unlimited. Turning it on flashes it.
@@ -55,7 +55,7 @@ var turbo := false:
 			_turbo_t = 0.0
 			if is_inside_tree():
 				restyle()
-			set_process(turbo or flame > 0)
+			set_process(turbo or flame > 0 or _skin_on())
 			queue_redraw()
 var dim := false:
 	set(v):
@@ -67,6 +67,7 @@ var dim := false:
 var _tw: Tween
 var _breath: Tween
 var _turbo_t := 0.0
+var _skin_dt := 0.0
 
 
 func _ready() -> void:
@@ -75,12 +76,24 @@ func _ready() -> void:
 	restyle()
 	button_down.connect(_down)
 	button_up.connect(_up)
-	set_process(flame > 0 or turbo)
+	set_process(flame > 0 or turbo or _skin_on())
 
 
 func _process(delta: float) -> void:
 	_turbo_t += delta
-	queue_redraw()
+	if flame > 0 or turbo:
+		queue_redraw()
+		return
+	# Only a live control scheme moving (Looks.draw_skin): fifteen times a second is plenty.
+	_skin_dt += delta
+	if _skin_dt >= 1.0 / 15.0:
+		_skin_dt = 0.0
+		queue_redraw()
+
+
+## Wearing a control scheme that moves (and no colours of its own over it).
+func _skin_on() -> bool:
+	return skinned and bg.a <= 0.0 and Looks.skin_live()
 
 
 func restyle() -> void:
@@ -169,6 +182,10 @@ func breathe(on: bool) -> void:
 func _draw() -> void:
 	if turbo:
 		_draw_turbo()
+	elif _skin_on():
+		var face_h := size.y - (2.0 if is_pressed() else 8.0)
+		Looks.draw_skin(self, Rect2(0, 0, size.x, face_h), minf(30.0, minf(size.x, face_h) / 2.0), Time.get_ticks_msec() / 1000.0,
+			dim or locked, float(get_instance_id() % 997) * 0.0137)
 	var f := UiTheme.font()
 	var mid := size / 2.0 + Vector2(0, (2.0 if is_pressed() else -3.0) + label_dy)
 	var col := Color(_fg(), 0.45) if (dim or locked) else _fg()

@@ -22,10 +22,12 @@ extends RefCounted
 ##   classic_car    a gleam sweeps over it, sparkles pop  1.3 s
 ##   lab            potions run into the big flask, it churns and puffs up a sparkly cloud  1.9 s
 ##   zero           a hand of cards fans out over him, he plays Zoomies (3 energy to 2), and does them  2.0 s
+##   runner         through the finish tape, arms up, a marathon medal drops over the head and shines (all
+##                  drawn by FriendRides.runner)  2.3 s
 
 const TIMES := {"": 0.7, "monster_truck": 1.4, "scooter": 1.1, "ice_cream": 1.2, "rocket_van": 1.1, "hover_van": 1.2,
 	"race_car": 2.0, "bassinet": 1.4, "caterpillar": 1.8, "minivan": 1.4, "pillow_tower": 1.7, "shark": 1.9,
-	"eazy_van": 1.6, "dreamsicle": 1.3, "classic_car": 1.3, "lab": 1.9, "zero": 2.0}
+	"eazy_van": 1.6, "dreamsicle": 1.3, "classic_car": 1.3, "lab": 1.9, "zero": 2.0, "runner": 2.3}
 ## How far ahead the shark's hoop stands (times the van's size), and how far it lands past where it started.
 const SHARK_HOOP := 0.55
 const SHARK_LAND := 1.1
@@ -210,6 +212,9 @@ static func cues(ride: String) -> Array:
 		"zero":
 			return [[0.0, "whoosh", 1.6, -8.0], [0.1, "tick", 1.2, -6.0], [0.2, "tick", 1.35, -6.0], [0.3, "tick", 1.5, -6.0],
 				[0.68, "kaching", 1.3, -6.0], [0.82, "pop", 1.0, -4.0], [0.85, "whoosh", 1.2, -4.0], [1.3, "whoosh", 1.4, -6.0]]
+		"runner":
+			return [[0.0, "whoosh", 1.5, -6.0], [0.08, "pop", 1.4, -4.0], [0.5, "whoosh", 0.9, -10.0], [0.95, "kaching", 1.2, -4.0], [1.0, "sparkle", 1.2, -4.0],
+				[1.35, "pop", 1.5, -8.0], [1.77, "pop", 1.6, -8.0]]
 		"lab":
 			return [[0.0, "studio_goo", 1.2, -6.0], [0.55, "studio_gush", 1.5, -6.0], [0.88, "whoomp", 1.3, -4.0], [0.9, "sparkle", 1.0, -4.0]]
 	return []

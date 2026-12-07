@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Composes and renders the background music: audio/sunrise.wav (a seamless loop), for everywhere but the title.
+"""RETIRED 2026-11-24: tools/make_bgm.py writes audio/sunrise.wav now (Steven asked for music built on the title theme's
+hook). This is kept for its instruments and helpers; running it would overwrite the new music.
+
+Composes and renders the background music: audio/sunrise.wav (a seamless loop), for everywhere but the title.
 
     python3 tools/make_sunrise.py            # writes audio/sunrise.wav and prints a few checks
     python3 tools/make_sunrise.py --stems    # also build/sunrise/<part>.wav
@@ -27,6 +30,7 @@ import math, os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import make_theme as mt
+import lofi
 
 mt.setup(bpm=104, bars=40, sr=24000, swing=0.14)
 TAU = mt.TAU
@@ -105,7 +109,7 @@ LIGHT = [700.0, 1000.0, 1500.0, 2400.0, 1300.0]
 
 def render():
     STEP, at = mt.STEP, mt.at
-    tracks = {k: mt.Track(k) for k in ["guitar", "pad", "keys", "bass", "drums", "sax", "kalimba"]}
+    tracks = {k: mt.Track(k) for k in ["guitar", "pad", "keys", "bass", "drums", "sax", "kalimba", "catch"]}
     cache = {}
 
     def get(key, make):
@@ -210,6 +214,22 @@ def render():
                         if low is not None and (low % 12) in [mt.SEMI[x] for x in TONES[chord_at(bar, step)].split()]:
                             tracks["sax"].add(get(("sax", low, ln), lambda: sax_note(hz(low), dur, vib)), at(bar, step), 0.11, 0.3)
                 step += ln
+    # The catch every piece shares (tools/lofi.py): knock, knock, ding... dong, at the end of each eight bars.
+    def tones(bar, step):
+        return [mt.SEMI[x] for x in TONES[chord_at(bar % mt.BARS, step)].split()]
+    kn = [lofi.knock(mt.SR, j + 1) for j in range(2)]
+    toms = {"T1": mt.tom(147.0), "T2": mt.tom(110.0), "T3": mt.tom(82.0)}
+    for k in range(mt.BARS // 8):
+        bar = 8 * k + 7
+        for st, tom, g in lofi.FILL:
+            tracks["catch"].add(toms[tom], at(bar, st), g * 1.4, 0.1)
+        for j, st in enumerate(lofi.KNOCK_STEPS):
+            tracks["catch"].add(kn[j], at(bar, st), 0.5 - 0.06 * j, 0.15)
+        hi, lo = lofi.catch_pair(tones(bar, lofi.DING_STEP), tones(bar + 1, 0))
+        for m, t in ((hi, at(bar, lofi.DING_STEP)), (lo, at(bar + 1, 0))):
+            v = get(("chime", m), lambda: lofi.chime(hz(m), mt.SR))
+            tracks["catch"].add(v, t, 0.26, -0.1)
+            tracks["catch"].add(v, t + 6 * STEP, 0.08, 0.4)
     return tracks
 
 
@@ -236,6 +256,10 @@ def check(tracks, l, r):
 if __name__ == "__main__":
     tracks = render()
     l, r = mt.master(tracks, eq=[(60.0, 2.5, 0.9), (400.0, -2.5, 0.8), (3000.0, 1.5, 0.8)], ducked=False, top=10000.0)
+    chans = [l, r]
+    moves = lofi.coat(chans, mt.SR, lofi.octaves, lofi.spans_of(mt.N, mt.SR), mt.peak_eq, lofi.BANDS, "sunrise")
+    l, r = chans
+    print("lo-fi coat: " + ", ".join(moves))
     mt.write(os.path.join(mt.ROOT, "audio", "sunrise.wav"), l, r)
     check(tracks, l, r)
     if "--stems" in sys.argv:

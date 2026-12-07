@@ -12,6 +12,8 @@ signal closed
 signal feedback_pressed
 ## Testers > Reset progress, confirmed: Main wipes the save and starts over.
 signal reset_pressed
+## The Test track (prototype rules): Main shows it.
+signal lab_pressed
 
 ## The game's privacy policy, on the Last Mile site.
 const PRIVACY_URL := "https://www.stevenhester.com/last-mile/privacy/"
@@ -130,11 +132,13 @@ func _build() -> void:
 			_rows.add_child(_toggle("Full license", "licensed", "key", "pretend premium: no zone checkpoints"))
 			_rows.add_child(_foresight())
 			_gap(10)
+			_rows.add_child(_my_data_button())
+			_rows.add_child(_lab_button())
 			_rows.add_child(_unlock_button())
 			_rows.add_child(_reset_button())
 			return
-	_rows.add_child(_slider("Sound", "volume", "sound", ["Off", "Loud"]))
-	_rows.add_child(_toggle("Music", "music", "note", "the title theme and background music"))
+	_rows.add_child(_slider("Sound", "volume", "sound", ["Off", "Loud"], Progress.LOUDEST))
+	_rows.add_child(_slider("Music", "music_volume", "note", ["Off", "Loud"], Progress.LOUDEST))
 	_rows.add_child(_slider("Haptics", "haptics", "buzz", ["None", "Max"]))
 	_rows.add_child(_toggle("Night mode", "night", "moon"))
 	_rows.add_child(_toggle("Colorblind mode", "colorblind", "eye", "aka Paul mode"))
@@ -188,6 +192,33 @@ func _build() -> void:
 
 
 ## Unlock all cosmetics: every ride, paint, topper, trail and look goes in the garage (nothing is put on).
+## What this phone's play records add up to (MyDataCard): estimated skill, standing among testers, per-job numbers.
+func _my_data_button() -> JuicyButton:
+	var b := JuicyButton.new()
+	b.label = "Show my data"
+	b.icon_name = "star"
+	b.font_px = 38
+	b.custom_minimum_size = Vector2(0, 110)
+	b.pressed.connect(func():
+		Sfx.play("click")
+		get_parent().add_child(MyDataCard.new()))
+	return b
+
+
+## The Test track: jobs for rules that aren't in the game yet (LabScreen).
+func _lab_button() -> JuicyButton:
+	var b := JuicyButton.new()
+	b.label = "Test track"
+	b.icon_name = "steer"
+	b.font_px = 38
+	b.custom_minimum_size = Vector2(0, 110)
+	b.pressed.connect(func():
+		Sfx.play("click")
+		lab_pressed.emit()
+		_close())
+	return b
+
+
 func _unlock_button() -> JuicyButton:
 	var b := JuicyButton.new()
 	b.label = "Unlock all cosmetics"
@@ -454,7 +485,8 @@ func _toggle(name: String, key: String, icon: String, sub := "") -> HBoxContaine
 	return row
 
 
-func _slider(name: String, key: String, icon: String, ends: Array) -> VBoxContainer:
+## `span`: the setting at the far right (the sound sliders go to 125%; a mark shows where 100% is).
+func _slider(name: String, key: String, icon: String, ends: Array, span := 1.0) -> VBoxContainer:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 0)
 	var row := _row(name, icon)
@@ -464,24 +496,28 @@ func _slider(name: String, key: String, icon: String, ends: Array) -> VBoxContai
 	row.add_child(val)
 	col.add_child(row)
 	var sl := OptionSlider.new()
-	sl.value = float(Progress.get(key))
+	sl.value = float(Progress.get(key)) / span
+	sl.mark = 1.0 / span if span > 1.0 else -1.0
 	sl.custom_minimum_size = Vector2(0, 92)
 	sl.ends = ends
 	var show := func(v: float):
-		val.text = ends[0] if v <= 0.01 else ("%d%%" % int(round(v * 100.0)))
+		val.text = ends[0] if v <= 0.01 else ("%d%%" % int(round(v * span * 100.0)))
 	show.call(sl.value)
 	sl.moved.connect(func(v: float):
 		show.call(v)
-		Progress.set(key, v)
+		Progress.set(key, v * span)
 		if key == "volume":
 			Progress.apply_volume()
+		elif key == "music_volume":
+			Progress.music = v > 0.001
+			get_tree().call_group("music_level", "refresh_level")
 		elif key == "haptics":
 			# Feel it: a tap at the new strength (none at zero).
 			Sfx.haptic(16, 1.0, "options_menu:_slider"))
 	sl.stepped.connect(func(v: float):
 		if key == "volume":
 			Sfx.play("tick", 0.8 + 0.6 * v, -4.0))
-	sl.released.connect(func(v: float): Progress.set_option(key, v))
+	sl.released.connect(func(v: float): Progress.set_option(key, v * span))
 	col.add_child(sl)
 	return col
 
@@ -557,6 +593,7 @@ class OptionSlider:
 	signal released(value: float)
 	var value := 0.5
 	var ends: Array = ["", ""]
+	var mark := -1.0          # where to draw a small notch (the 100% point on a slider that goes past it)
 	var _down := false
 	var _last_step := -1
 
@@ -591,6 +628,9 @@ class OptionSlider:
 		var w := size.x - pad * 2.0
 		DrawUtil.rrect(self, Rect2(pad - 14, y - 14, w + 28, 28), Color(Palette.TEXT, 0.14), 14)
 		DrawUtil.rrect(self, Rect2(pad - 14, y - 14, w * value + 28, 28), Palette.ACCENT, 14)
+		if mark > 0.0:
+			var mx := pad + w * mark
+			draw_line(Vector2(mx, y - 24), Vector2(mx, y + 24), Color(Palette.TEXT, 0.35), 4.0, true)
 		var x := pad + w * value
 		var r := size.y * 0.36 * (1.12 if _down else 1.0)
 		draw_circle(Vector2(x, y + 5), r, Color(0, 0, 0, 0.18))

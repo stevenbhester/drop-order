@@ -3,6 +3,8 @@ extends Node2D
 ## A customer house. Origin is at the house's base so squash/pop scales from the ground.
 
 var color := Color.RED
+## A duplex (takes one package of either colour): its other colour. Transparent on a plain house.
+var color2 := Color(0, 0, 0, 0)
 ## A parcel locker: takes whatever package is on top (drawn as a bank of little doors).
 var locker := false
 ## A parking locker (`locker` too): keeps one package till the van passes again. `held` is the colour name
@@ -34,6 +36,7 @@ var next_up := false:
 			set_process(true)
 			queue_redraw()
 var _glow := 0.0
+var _drawn_glow := -1.0
 var _gt := 0.0
 ## The route being planned will fill this house: a ghost of the tick shows.
 var ghost_done := false:
@@ -45,36 +48,83 @@ var ghost_done := false:
 var _scale_tw: Tween
 var _pos_tw: Tween
 
-## The stroke round the building, so it stands off its pad: a child House that draws just the building, in
-## one flat colour (a darker shade of the house's own), eight times a hair's breadth off in every direction,
-## behind the real one. `silhouette` marks that child.
+## The stroke round the building, so it stands off its pad: just the building, in one flat colour (a darker
+## shade of the house's own), eight times a hair's breadth off in every direction, behind the real one.
+##
+## That's the whole building drawn eight more times, and it used to be drawn like that for every house on every
+## frame: over half of everything a big job put on screen. So it's drawn once, by a `silhouette` House in a
+## little off-screen viewport, into a picture that every house of that kind and size shares (the shader tints
+## it, so the colour doesn't matter); the house shows the picture. A picture is dropped when its last house goes.
 const STROKE := 0.026
-const OUTLINE_SHADER := "shader_type canvas_item;\nuniform vec4 tint : source_color = vec4(0.0, 0.0, 0.0, 1.0);\nvoid fragment() {\n\tCOLOR = vec4(tint.rgb, COLOR.a * tint.a);\n}\n"
+const OUTLINE_SHADER := "shader_type canvas_item;\nuniform vec4 tint : source_color = vec4(0.0, 0.0, 0.0, 1.0);\nvoid fragment() {\n\tCOLOR = vec4(tint.rgb, texture(TEXTURE, UV).a * tint.a);\n}\n"
+## The picture's pixels per unit (sharp on a phone's screen, and through the win's push-in), and the box it
+## covers in the house's own space, in sizes (its base is at the origin; the tallest stands about one high).
+const OUTLINE_SCALE := 2.0
+const OUTLINE_BOX := Rect2(-0.9, -1.5, 1.8, 1.8)
 static var _outline_shader: Shader
+static var _outline_pics := {}       # key -> {"vp": SubViewport, "users": int}
 var silhouette := false
-var _outline: House
+var _outline: Sprite2D
+var _outline_key := ""
 
 
 func _ready() -> void:
 	if silhouette:
 		set_process(false)
 		return
+	if color2.a > 0.0:
+		return      # (a duplex is two little buildings: it goes without the shared outline picture)
 	if _outline_shader == null:
 		_outline_shader = Shader.new()
 		_outline_shader.code = OUTLINE_SHADER
-	_outline = House.new()
-	_outline.silhouette = true
-	_outline.color = color
-	_outline.locker = locker
-	_outline.park = park
-	_outline.order = order
-	_outline.size = size
-	_outline.theme = theme
+	var look := theme if theme != "" else Looks.building
+	var kind := ("park" if park else "locker") if locker else Palette.kind_of(color)
+	_outline_key = "%s|%s|%d" % [look, kind, int(round(size * 8.0))]
+	var pic: Dictionary = _outline_pics.get(_outline_key, {})
+	if pic.is_empty() or not is_instance_valid(pic["vp"]):
+		var vp := SubViewport.new()
+		vp.transparent_bg = true
+		vp.disable_3d = true
+		vp.size = Vector2i((OUTLINE_BOX.size * size * OUTLINE_SCALE).ceil())
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		var sil := House.new()
+		sil.silhouette = true
+		sil.color = color
+		sil.locker = locker
+		sil.park = park
+		sil.order = order
+		sil.size = size
+		sil.theme = look
+		sil.scale = Vector2.ONE * OUTLINE_SCALE
+		sil.position = -OUTLINE_BOX.position * size * OUTLINE_SCALE
+		vp.add_child(sil)
+		get_tree().root.add_child.call_deferred(vp)
+		pic = {"vp": vp, "users": 0}
+		_outline_pics[_outline_key] = pic
+	pic["users"] = int(pic["users"]) + 1
+	_outline = Sprite2D.new()
+	_outline.texture = (pic["vp"] as SubViewport).get_texture()
+	_outline.centered = false
+	_outline.position = OUTLINE_BOX.position * size
+	_outline.scale = Vector2.ONE / OUTLINE_SCALE
 	_outline.show_behind_parent = true
 	var mat := ShaderMaterial.new()
 	mat.shader = _outline_shader
 	_outline.material = mat
 	add_child(_outline)
+
+
+func _notification(what: int) -> void:
+	# (When the house is deleted, not whenever it leaves the tree: it may only be moving.)
+	if what != NOTIFICATION_PREDELETE or _outline_key == "" or not _outline_pics.has(_outline_key):
+		return
+	var pic: Dictionary = _outline_pics[_outline_key]
+	pic["users"] = int(pic["users"]) - 1
+	if int(pic["users"]) <= 0:
+		if is_instance_valid(pic["vp"]):
+			(pic["vp"] as SubViewport).queue_free()
+		_outline_pics.erase(_outline_key)
+	_outline_key = ""
 
 
 func is_full() -> bool:
@@ -149,9 +199,12 @@ func _process(delta: float) -> void:
 	var cyc := fmod(_gt, 1.7)
 	var env := clampf(1.0 - cyc / 0.55, 0.0, 1.0)
 	rotation = 0.11 * _glow * sin(cyc * 34.0) * env
-	if _glow > 0.0 or (park and held != ""):
+	# Only the glow fading in or out changes what's drawn (the shimmy is the node turning), so that's the only
+	# time it's drawn again: a board of glowing houses redrawn every frame was a real share of a big job's cost.
+	if not is_equal_approx(_glow, _drawn_glow):
+		_drawn_glow = _glow
 		queue_redraw()
-	elif not next_up:
+	if _glow <= 0.0 and not next_up and not (park and held != ""):
 		rotation = 0.0
 		set_process(false)
 
@@ -176,6 +229,9 @@ func _draw() -> void:
 			_shape(s, w, h, wall, roof, ink, glass, done)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		return
+	if color2.a > 0.0:
+		_duplex(s, w, h, done)
+		return
 	if _outline:
 		var tint := color.darkened(0.45) if not done else Color("8d8d96")
 		(_outline.material as ShaderMaterial).set_shader_parameter("tint", tint)
@@ -189,6 +245,27 @@ func _draw() -> void:
 	DrawUtil.rrect(self, Rect2(-w * 0.62, -s * 0.05, w * 1.24, s * 0.11), Color(0, 0, 0, 0.13), s * 0.05)
 	_shape(s, w, h, wall, roof, ink, glass, done)
 	_after(s, w, h, roof, done)
+
+
+## A duplex: two little buildings side by side, one in each colour (each its colour's own kind of place).
+func _duplex(s: float, w: float, h: float, done: bool) -> void:
+	if _glow > 0.0:
+		for k in 5:
+			draw_circle(Vector2(0, -s * 0.24), s * (0.36 + k * 0.07), Color(color.lerp(color2, 0.5), 0.075 * _glow * 0.85))
+	DrawUtil.rrect(self, Rect2(-w * 0.72, -s * 0.05, w * 1.44, s * 0.11), Color(0, 0, 0, 0.13), s * 0.05)
+	var first := color
+	for k in 2:
+		color = first if k == 0 else color2
+		var wall := color.lerp(Color.WHITE, 0.72)
+		var roof := color
+		if done:
+			wall = wall.lerp(Color("eeeeee"), 0.5)
+			roof = roof.lerp(Color("b9b9b9"), 0.5)
+		draw_set_transform(Vector2((-0.2 if k == 0 else 0.2) * s, 0), 0.0, Vector2.ONE * 0.62)
+		_shape(s, w, h, wall, roof, roof.darkened(0.28), Color("e9e9e9") if done else Color("fff1b8"), done)
+	color = first
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_after(s, w, h, color, done)
 
 
 ## The building itself, in whichever theme is worn.

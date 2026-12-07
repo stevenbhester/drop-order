@@ -61,6 +61,10 @@ var item_opened := false
 var jets_new := false
 var _jets_shown := false
 var _item_done := false
+## A milestone job won for the first time (Milestones): its party (MilestoneParty) plays over the finish once
+## the buttons are in and any find's card is done, then the brag card (MilestoneCard). 0: not one.
+var milestone := 0
+var _party_shown := false
 
 var _t := 0.0
 var _van: Van
@@ -87,6 +91,9 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	theme = UiTheme.theme()
 	_layout_points()
+	if not daily and side_title == "" and level != null and Milestones.take(level.number) \
+			and (not Progress.auto or OS.get_cmdline_user_args().has("--party-auto")):
+		milestone = level.number
 
 	_van = Van.new()
 	_van.size = 400.0
@@ -259,6 +266,15 @@ func _process(delta: float) -> void:
 		var jc := JetsCard.new()
 		jc.won = true
 		add_child(jc)
+	if milestone > 0 and not _party_shown and _t >= BUTTONS_AT + 0.25 and (new_item == "" or _item_done) and (not jets_new or _jets_shown):
+		_party_shown = true
+		var party := MilestoneParty.new()
+		party.job = milestone
+		party.done.connect(func():
+			var mc := MilestoneCard.new()
+			mc.job = milestone
+			add_child(mc))
+		add_child(party)
 	if not _next.visible and _t >= BUTTONS_AT:
 		for b in [_next, _share]:
 			if b == null:

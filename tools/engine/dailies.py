@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fills levels/daily.json with the level engine: the 38 dailies, in the order they come round.
+"""Fills levels/daily.json with the level engine: the 69 dailies, in the order they come round.
 
 A daily is played with no hints and six tries, by anyone past job 10, so it earns its keep by being
 clever, not by piling on rules: each has at most ONE kind of hazard (most have none, or one-way streets),
@@ -60,7 +60,46 @@ DAILIES = [
     ("Toll Booth", "Pay in the right colour.", 3, "gate", "decoy"),
     ("Thunderstorm", "One-way streets in a storm. Hold on.", 3, "1w", "gauntlet"),
     ("Ring Road", "Round and round. Once.", 3, "", "knot"),
+    # --- 39 to 69, added 2026-12-06. The first 26 days' scores (server, /lm/daily/stats): most days every
+    # player won on the first try in under a minute, and the plain and one-way days fastest of all (median 5 to
+    # 20 s). The days that made the regulars work were big orders (Birthday Rush: median 195 s, two players on
+    # their sixth try), gates (Science Fair), a bridge (Kite Festival) and pickups (Fridge Raid). So these lean
+    # on those, usually two kinds at once ("a+b"), and their spice is the band itself: 4, or 5 (a notch past
+    # anything before; the game shows it as 4 chillies). The first 38 are left exactly as they are, so the
+    # archive's old days keep their puzzles.
+    ("Pinata Party", "Big orders behind coloured gates. Swing carefully.", 5, "xN+gate", "knot"),
+    ("Ferry Crossing", "One bridge, and cargo waiting on the far side.", 4, "br+pick", "restock"),
+    ("Double Booked", "Everyone ordered twice. Nobody said when.", 5, "xN", "twodoor"),
+    ("Customs Check", "Pick it up, then get it past the gate.", 5, "gate+pick", "decoy"),
+    ("Merry-Go-Round", "Spin the top two. Some houses want seconds.", 5, "hub+xN", "sorter"),
+    ("Milk Round", "Collect, deliver, and home to the depot.", 4, "R+pick", "restock"),
+    ("Drawbridge", "A bridge and a gate. Only one of them is patient.", 5, "br+gate", "knot"),
+    ("Bulk Order", "Pickups on top of big orders. Mind the pile.", 5, "xN+pick", "restock"),
+    ("Shuffleboard", "Two spinners. Count your swaps.", 4, "hub", "sorter"),
+    ("Paper Round", "Big orders, then back to the depot.", 4, "R+xN", "longcon"),
+    ("Lock and Key", "Every gate wants its colour on top.", 5, "gate", "knot"),
+    ("Flyover", "Over the bridge with a heavy load.", 5, "br+xN", "twodoor"),
+    ("Spin Cycle", "A spinner, and pickups that land on top.", 5, "hub+pick", "sorter"),
+    ("Wrong Turn", "One-way streets into coloured gates.", 4, "1w+gate", "decoy"),
+    ("Potluck", "Everybody brought too much.", 4, "xN", "knot"),
+    ("Border Run", "Through the gates and home again.", 5, "gate+R", "longcon"),
+    ("Stock Take", "The pickups decide the order. You decide when.", 5, "pick", "restock"),
+    ("Twin Bridges", "Two ways over. One of them is right.", 4, "br2", "twodoor"),
+    ("Rush Hour", "Big orders down one-way streets.", 4, "xN+1w", "gauntlet"),
+    ("Back Alley", "One-way streets, and a pickup you can't skip.", 4, "1w+pick", "restock"),
+    ("Velvet Rope", "Big orders, coloured gates. You're not on the list.", 5, "gate+xN", "decoy"),
+    ("Cat's Cradle", "No tricks on the road. All of them in the order.", 5, "", "knot"),
+    ("Home by Dark", "Over the bridge, and back to the depot.", 4, "R+br", "longcon"),
+    ("Jumble Sale", "A spinner and a gate. Sort it, then show it.", 5, "hub+gate", "sorter"),
+    ("Leftovers", "Seconds for everyone, and more waiting at the pickup.", 5, "pick+xN", "knot"),
+    ("Swing Bridge", "A bridge and a spinner. Cross with the right one on top.", 5, "br+hub", "sorter"),
+    ("Flat Pack", "Lots of boxes. Some assembly required.", 5, "xN", "gauntlet"),
+    ("Lost and Found", "Pick it all up, hand it all out, park at the depot.", 5, "pick+R", "restock"),
+    ("Passport Control", "Two gates. Have the right colour ready.", 4, "gate", "decoy"),
+    ("Stampede", "Big orders on both sides of the bridge.", 5, "xN+br", "gauntlet"),
+    ("The Long Weekend", "Nothing on the road but road. Good luck.", 5, "", "gauntlet"),
 ]
+OLD = 38                          # the dailies before these: slot() still gives them the bands they were made with
 GIFTS = {}                        # (no presents on dailies while toppers are shelved)
 
 # Per spice: the plan-view band (wrong plans worked through), the least to hold, how often the first plan
@@ -71,6 +110,10 @@ GIFTS = {}                        # (no presents on dailies while toppers are sh
 # two tiles or more. A single answer is still fine now and then. The difficulty bands below are about
 # finding any answer, so more answers don't make a daily easier to finish.
 SPICE = {
+    # (2026-11-24, Steven: "Dailies remain too simple a lot of the time. Dailies should always be brain melters
+    # to make them worth everyone's time". So every daily is now spice 3 or 4 (DAILIES), and those two bands
+    # sit where the main road's late jobs do: 3 near jobs 62-90's melters, 4 past them. 1 and 2 are kept for the
+    # record; nothing uses them.)
     # Mild used a first-plan-right chance of 40%: Pothole Patrol (plans 1.4, 1.3 drives) read as trivial.
     # Mild then became the low end of medium, and that Pothole Patrol (plans 2.7, hold 20, first plan right
     # 13%) was still "so easy" (2026-11-18). So Mild is where Medium was, and Medium moved up a notch to
@@ -79,8 +122,14 @@ SPICE = {
             cover_min=0.6, nodes_max=2000, qmax=8, mono=0.55, pickmin=2, secs=30, sizes=[(5, 7), (6, 6)]),
     2: dict(pelo=3.1, pehi=4.4, pnmin=27, pfmax=0.16, ehi=6.5, hmin=5, hmax=6, ncol=3, colmin=3, pkmin=5, pkmax=7, rmax=6, fuel=1, len_min=15,
             cover_min=0.65, nodes_max=2500, qmax=9, mono=0.5, d1max=2, pickmin=3, secs=45, sizes=[(6, 7), (5, 7)]),
-    3: dict(pelo=4.2, pehi=6.2, pnmin=36, pfmax=0.08, ehi=8.5, hmin=5, hmax=7, ncol=3, colmin=3, pkmin=6, pkmax=8, rmax=4, fuel=1, len_min=15,
-            cover_min=0.6, nodes_max=3000, qmax=9, mono=0.5, d1max=1, open_end=1, pickmin=3, melter=1, secs=80, sizes=[(6, 7), (6, 8)]),
+    3: dict(pelo=6.0, pehi=9.0, pnmin=52, pfmax=0.04, ehi=10.0, hmin=5, hmax=7, ncol=3, colmin=3, pkmin=7, pkmax=9, rmax=4, fuel=1, len_min=17,
+            cover_min=0.6, nodes_max=3500, qmax=10, mono=0.5, d1max=1, open_end=1, pickmin=3, melter=1, secs=120, sizes=[(6, 7), (6, 8), (7, 7)]),
+    4: dict(pelo=8.0, pehi=12.0, pnmin=68, pfmax=0.03, ehi=11.5, hmin=5, hmax=7, ncol=3, colmin=3, pkmin=7, pkmax=10, rmax=3, fuel=1, len_min=18,
+            cover_min=0.6, nodes_max=4000, qmax=10, mono=0.5, d1max=1, open_end=1, pickmin=3, melter=1, secs=160, sizes=[(6, 8), (7, 7), (7, 8)]),
+    # (2026-12-06: the regulars beat most 3s and 4s first try in under a minute. 5 is a notch past 4, for the
+    # dailies from 39 on: more wrong plans to work through, more to hold, a bigger town.)
+    5: dict(pelo=10.5, pehi=15.5, pnmin=88, pfmax=0.02, ehi=13.0, hmin=6, hmax=8, ncol=4, colmin=3, pkmin=8, pkmax=11, rmax=3, fuel=1, len_min=20,
+            cover_min=0.6, nodes_max=5000, qmax=11, mono=0.45, d1max=1, open_end=1, pickmin=3, melter=1, secs=220, sizes=[(7, 8), (7, 7), (8, 7)]),
 }
 MECH = {
     "": {},
@@ -91,16 +140,30 @@ MECH = {
     "R": dict(ret=1, need="return"),
     "gate": dict(gmax=2, need="gate"),
     "hub": dict(umax=2, need="hub"),
+    "br2": dict(bmax=2, need="bridge"),
 }
+
+
+# Every daily a brain melter (2026-11-24): what were mild become spicy, the rest the new top band.
+RESPICE = {1: 3, 2: 4, 3: 4}
 
 
 def slot(i):
     title, hint, spice, mech, flavor = DAILIES[i]
+    if i < OLD:
+        spice = RESPICE[spice] if i % 3 else 3      # (a third stay a notch under, so the week has a little shape)
     a = dict(SPICE[spice])
     sizes = a.pop("sizes")
     w, h = sizes[i % len(sizes)]
-    a.update(MECH[mech])
-    if mech == "xN":
+    need = []
+    for m in mech.split("+"):                       # "a+b": both kinds, and both have to matter
+        k = dict(MECH[m])
+        if "need" in k:
+            need.append(k.pop("need"))
+        a.update(k)
+    if need:
+        a["need"] = ",".join(need)
+    if "xN" in mech.split("+"):
         a["pkmax"] += 2
     a.update(w=w, h=h, who=0, elo=0.3, fmax=1.0, twmin=0, flavor=flavor)
     if i + 1 in GIFTS:
@@ -202,10 +265,11 @@ def write(args):
             if pick: break
         if pick is None:
             missing.append((s["n"], s["title"], s["spice"], s["mech"], len(cands.get(s["n"], [])), why))
-            out.append(old)
+            if old:
+                out.append(old)
             continue
         seen.add(town(pick))
-        d = {"title": s["title"], "hint": s["hint"], "spice": s["spice"]}
+        d = {"title": s["title"], "hint": s["hint"], "spice": min(s["spice"], 4)}      # (the game knows 1 to 4)
         if pick["ret"]: d["return"] = True
         d["no_revisit"] = True
         d["map"] = pick["map"].split("/")

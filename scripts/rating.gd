@@ -86,6 +86,7 @@ static func payload(level: LevelData, where: String, answers: Dictionary, stats:
 ## A play record (see the top): `outcome` is "won", "left", "skipped" or "backgrounded"; `answers` a
 ## rating's, when there was one.
 static func play(level: LevelData, where: String, outcome: String, stats: Dictionary, answers := {}) -> void:
+	Milestones.note(level, outcome, stats)       # (a first win's numbers for the milestone brag, and its party)
 	var rated := not answers.is_empty()
 	if not rated and (not Progress.play_stats or (Progress.auto and not _test_send())):
 		return

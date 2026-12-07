@@ -12,6 +12,7 @@ var gate_nodes := {}             # Vector2i -> Gate
 var hub_nodes := {}              # Vector2i -> Hub
 var depot: DepotGlow
 var works_nodes := {}            # road Vector2i -> Roadworks
+var kit_nodes := {}              # road Vector2i -> RoadKit (tippers, weigh bridges, roundabouts, torn-up road)
 ## A mega route's way on to the next part (null on other levels).
 var exit_zone: ExitZone
 var gift: Gift
@@ -20,6 +21,8 @@ var wreck: Wreckage
 var path_line: RouteLine
 ## The red X where the route being drawn runs into torn-up road (or itself): the line stops there.
 var crash_mark: CrashMark
+## The zone's scenery on the empty ground (ZoneDecor): under everything else on the board.
+var decor: ZoneDecor
 
 var trail_line: Line2D
 var hint_line: Line2D
@@ -34,6 +37,9 @@ var _hint_tw: Tween
 func setup(level: LevelData, tile_size: float) -> void:
 	L = level
 	tile = tile_size
+	decor = ZoneDecor.new()
+	decor.setup(L, tile)
+	add_child(decor)
 	# The start is a little pit stop (and on return levels, the finish too).
 	depot = DepotGlow.new()
 	depot.tile = tile
@@ -105,6 +111,7 @@ func setup(level: LevelData, tile_size: float) -> void:
 		var n := House.new()
 		n.locker = h.color == "any"
 		n.color = Palette.pkg(h.color) if not n.locker else Color("8f98aa")
+		n.color2 = Palette.pkg2(h.color)
 		n.order = h.order
 		n.size = tile
 		n.base_pos = center(h.pos) + Vector2(0, tile * 0.3)
@@ -132,6 +139,7 @@ func setup(level: LevelData, tile_size: float) -> void:
 		n.stock = sh.count
 		n.left = sh.count
 		n.color = Palette.pkg(sh.color)
+		n.fragile = LevelData.is_fragile(sh.color)
 		n.size = tile
 		n.base_pos = center(sh.pos) + Vector2(0, tile * 0.3)
 		n.position = n.base_pos
@@ -152,6 +160,14 @@ func setup(level: LevelData, tile_size: float) -> void:
 		wk.position = center(p)
 		add_child(wk)
 		works_nodes[p] = wk
+	for p in L.flips:
+		_kit(p, "tipper", 0)
+	for p in L.limits:
+		_kit(p, "weigh", int(L.limits[p]))
+	for p in L.rings:
+		_kit(p, "ring", 0)
+	for p in L.rubble:
+		_kit(p, "rubble", 0).seed_of = p.x * 31 + p.y * 17
 	for p in L.gates:
 		var g := Gate.new()
 		g.color = Palette.pkg(L.gates[p])
@@ -166,6 +182,23 @@ func setup(level: LevelData, tile_size: float) -> void:
 	queue_redraw()
 
 
+func _kit(p: Vector2i, kind: String, n: int) -> RoadKit:
+	var k := RoadKit.new()
+	k.kind = kind
+	k.tile = tile
+	k.n = n
+	k.position = center(p)
+	add_child(k)
+	kit_nodes[p] = k
+	return k
+
+
+## Weigh bridges show whether `load` packages may cross.
+func update_kit(load: int) -> void:
+	for p in L.limits:
+		kit_nodes[p].ok = load <= int(L.limits[p])
+
+
 ## Roadworks count down with each delivery and clear away once there have been enough.
 func update_works(done: int) -> void:
 	for p in works_nodes:
@@ -176,7 +209,7 @@ func update_works(done: int) -> void:
 ## hasn't driven yet) stay up whatever's on top.
 func update_gates(top: String, instant := false, held: Array = []) -> void:
 	for p in gate_nodes:
-		gate_nodes[p].set_open(L.gates[p] == top or held.has(p), instant)
+		gate_nodes[p].set_open(LevelData.fits(top, L.gates[p]) or held.has(p), instant)
 
 
 func size_px() -> Vector2:
@@ -280,7 +313,7 @@ func _draw() -> void:
 					if (x + y) % 2 == 0:
 						DrawUtil.rrect(self, r, Palette.GRASS_ALT, tile * 0.18)
 					var hsh := ((x * 73856093) ^ (y * 19349663)) & 7
-					if hsh < 3:
+					if hsh < 3 and not decor.owns(p):
 						_tree(center(p) + Vector2((hsh - 1) * tile * 0.14, -tile * 0.04), tile * (0.15 + hsh * 0.02))
 				LevelData.Cell.SHOP:
 					DrawUtil.rrect(self, r, Palette.YARD, tile * 0.18)
@@ -293,7 +326,12 @@ func _draw() -> void:
 		var col: Color = Palette.pkg(h.color) if h.color != "any" else Color("8f98aa")
 		var hc := center(h.pos) + Vector2(0, tile * 0.06)
 		draw_circle(hc, tile * 0.46, Palette.GRASS.lerp(Color.WHITE, 0.74))
-		draw_arc(hc, tile * 0.445, 0, TAU, 48, col.darkened(0.08), tile * 0.045, true)
+		if "+" in h.color:
+			# A duplex's rim: half in each colour.
+			draw_arc(hc, tile * 0.445, PI * 0.5, PI * 1.5, 24, col.darkened(0.08), tile * 0.045, true)
+			draw_arc(hc, tile * 0.445, -PI * 0.5, PI * 0.5, 24, Palette.pkg2(h.color).darkened(0.08), tile * 0.045, true)
+		else:
+			draw_arc(hc, tile * 0.445, 0, TAU, 48, col.darkened(0.08), tile * 0.045, true)
 
 	# Roads: rounded squares + bridges to right/down neighbours, with a darker curb pass first.
 	var m := tile * 0.12
@@ -345,7 +383,7 @@ func _draw() -> void:
 
 ## Tiles whose centre is occupied by a marking, so lane dashes skip them.
 func _busy(p: Vector2i) -> bool:
-	return L.oneway.has(p) or L.hubs.has(p) or L.gates.has(p) or L.ice.has(p) or L.works.has(p)
+	return L.oneway.has(p) or L.hubs.has(p) or L.gates.has(p) or L.ice.has(p) or L.works.has(p) or kit_nodes.has(p)
 
 
 ## An ice tile: pale blue sheen over the road, with streaks along it and a snowflake. No turning on it.

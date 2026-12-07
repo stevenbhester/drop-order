@@ -1,5 +1,9 @@
 # Last Mile: prompts for the background music
 
+**Update, 2026-11-19:** the tracks are now made in code by `tools/make_tracks.py` (one per song below, no
+variants, in `audio/music/`), and `scripts/music.gd` blends between them on the beat. The prompts are kept as
+the brief each track was written to; the Suno steps below only matter if a track is ever swapped for a generated one.
+
 For Suno (or Udio, or any text-to-music tool). One song per kind of puzzle, three variants of each.
 Written 2026-11-18. The game side (beat-matched mixing, never the same variant twice running) is Claude's job
 once the files exist: see "Bringing them back" at the bottom.

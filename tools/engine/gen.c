@@ -33,8 +33,9 @@ static inline int rrange(int lo, int hi) {
 
 // ------------------------------------------------------------------ what a slot asks for
 
-enum { M_ONEWAY, M_BRIDGE, M_GATE, M_HUB, M_PICK, M_ICE, M_LOCK, M_WORKS, M_RET, M_MULTI, M_WH, NKIND };
-static const char *KIND_NAME[NKIND] = {"oneway", "bridge", "gate", "hub", "pickup", "ice", "locker", "works", "return", "multi", "warehouse"};
+enum { M_ONEWAY, M_BRIDGE, M_GATE, M_HUB, M_PICK, M_ICE, M_LOCK, M_WORKS, M_RET, M_MULTI, M_WH, M_TIP, M_WEIGH, M_RING, M_RUBBLE, M_FRAG, M_ARMOR, NKIND };
+static const char *KIND_NAME[NKIND] = {"oneway", "bridge", "gate", "hub", "pickup", "ice", "locker", "works", "return", "multi", "warehouse",
+                                       "tipper", "weigh", "roundabout", "rubble", "fragile", "armor"};
 
 enum { F_NONE, F_DECOY, F_LONGWAY, F_TWODOOR, F_LONGCON, F_GAUNTLET, F_KNOT, F_DUMP, F_RESTOCK, F_SORTER, F_TWIN, F_HOARD, F_BREATHER, NFLAVOR };
 static const char *FLAVOR_NAME[NFLAVOR] = {"none", "decoy", "longway", "twodoor", "longcon", "gauntlet", "knot", "park", "restock", "sorter", "twin", "hoard", "breather"};
@@ -45,6 +46,11 @@ typedef struct {
     int hmin, hmax, ncol, colmin, pkmin, pkmax, maxorder;
     int smin, smax, stock, lmin, lmax;
     int amax, imax, gmax, wmax, umax, bmax;
+    int tmax, mmax, omax, xmax;        // tippers, weigh bridges, roundabouts, torn-up tiles
+    int frag;                          // fragile packages (the most)
+    int armor;                         // tire armor: bashes per job (0 before job 101)
+    int bash;                          // 1: the job can't be won without a bash; 2: a mislead, a bash never helps
+    int xbash;                         // the answer's bash goes through torn-up road (the job that introduces it)
     int need[NKIND];
     double elo, ehi, fmax, cover_min, pelo, pehi, pfmax, mono;
     int pnmin, pnmax, pwmin, open_end, d1max, d1min, pickmin, fuel;
@@ -104,6 +110,7 @@ static void slot_arg(Slot *S, const char *a) {
     INT(hmin) INT(hmax) INT(ncol) INT(colmin) INT(pkmin) INT(pkmax) INT(maxorder) INT(smin) INT(smax) INT(stock) INT(lmin) INT(lmax)
     INT(amax) INT(imax) INT(gmax) INT(wmax) INT(umax) INT(bmax) INT(rmin) INT(rmax) INT(twmin) INT(nearmin) INT(nodes_max)
     INT(len_min) INT(len_max) INT(turns_max) INT(steps) INT(qmax) INT(spread)
+    INT(tmax) INT(mmax) INT(omax) INT(xmax) INT(frag) INT(armor) INT(bash) INT(xbash)
     DBL(secs) DBL(elo) DBL(ehi) DBL(fmax) DBL(cover_min) DBL(pelo) DBL(pehi) DBL(pfmax) DBL(mono) INT(pnmin) INT(pnmax) INT(pwmin) INT(open_end) INT(d1max) INT(d1min) INT(pickmin) INT(fuel)
 #undef INT
 #undef DBL
@@ -112,11 +119,12 @@ static void slot_arg(Slot *S, const char *a) {
             if (!strcmp(v, FLAVOR_NAME[f])) S->flavor = f;
         return;
     }
-    if (!strcmp(key, "need")) {
-        for (int k = 0; k < NKIND; k++) {
-            const char *p = strstr(v, KIND_NAME[k]);
-            if (p) S->need[k] = 1;
-        }
+    if (!strcmp(key, "need")) {          // comma-separated kind names
+        char buf[200];
+        snprintf(buf, sizeof buf, "%s", v);
+        for (char *p = strtok(buf, ","); p; p = strtok(NULL, ","))
+            for (int k = 0; k < NKIND; k++)
+                if (!strcmp(p, KIND_NAME[k])) S->need[k] = 1;
         return;
     }
     if (!strcmp(key, "tau")) TAU = atof(v);
@@ -129,12 +137,16 @@ typedef struct {
     int col, n;            // colour; packages wanted (or held)
     uint8_t pass[5];       // per package: which time the answer drives past delivers it (0 = the first)
     uint8_t feed[5];       // lockers: the colour each package is, when it comes from the starting load
+    int frag;              // a pickup holding one package (n = 1): it's fragile
 } Bld;
 
 typedef struct {
     int w, h, ret;
     uint8_t road[MAXC], bridge[MAXC], hub[MAXC], ice[MAXC], works[MAXC];
-    int8_t oneway[MAXC], gate[MAXC];
+    uint8_t flip[MAXC], ring[MAXC], rubble[MAXC];
+    int8_t oneway[MAXC], gate[MAXC], limit[MAXC];
+    int armor;
+    uint16_t fragm;        // which packages of the starting load are fragile (bit 0: the top one)
     int nroute, route[MAXR];
     int16_t at[MAXC];      // where on the answer each tile is first driven (-1: never)
     int nb;
@@ -165,7 +177,8 @@ static int road_degree(const Design *D, int c) {
 }
 
 static int plain_tile(const Design *D, int c) {
-    return D->road[c] && !D->bridge[c] && !D->hub[c] && !D->ice[c] && !D->works[c] && D->oneway[c] < 0 && D->gate[c] < 0;
+    return D->road[c] && !D->bridge[c] && !D->hub[c] && !D->ice[c] && !D->works[c] && D->oneway[c] < 0 && D->gate[c] < 0 && !D->flip[c] &&
+           !D->ring[c] && !D->rubble[c] && D->limit[c] < 0;
 }
 
 // A straight piece of road with nothing joining it (where a gate or roadworks can stand).
@@ -222,6 +235,7 @@ static int all_roads_joined(const Level *L) {
 static int level_valid(const Level *L) {
     int s = L->start;
     if (L->bridge[s] || L->hub[s] || L->ice[s] || L->works[s] || L->oneway[s] >= 0 || L->gate[s] >= 0) return 0;
+    if (L->flip[s] || L->ring[s] || L->rubble[s] || L->limit[s] >= 0) return 0;
     if (L->nah[s] || L->nas[s]) return 0;
     for (int k = 0; k < L->nh; k++)
         if (!L->hroads[k]) return 0;
@@ -235,7 +249,7 @@ static int level_valid(const Level *L) {
     // Nor a pickup beside a house of its own colour (in and straight out again at one stop reads as a muddle).
     for (int k = 0; k < L->nh; k++)
         for (int j = 0; j < L->ns; j++)
-            if (L->hcol[k] == L->scol[j] && (L->hroads[k] & L->sroads[j])) return 0;
+            if (fits(L->scol[j], L->hcol[k]) && (L->hroads[k] & L->sroads[j])) return 0;
     if (L->nal[s]) return 0;
     for (int c = 0; c < L->n; c++)
         if (L->nal[c] > 1) return 0;          // (tapping a locker must be clear)
@@ -254,14 +268,28 @@ static int level_valid(const Level *L) {
             r[d] = q >= 0 && L->road[q];
             deg += r[d];
         }
-        if ((L->bridge[c] || L->hub[c]) && (L->nah[c] || L->nas[c] || L->nal[c])) return 0;
+        if ((L->bridge[c] || L->hub[c] || L->flip[c] || L->ring[c]) && (L->nah[c] || L->nas[c] || L->nal[c])) return 0;
         if (L->bridge[c] && deg != 4) return 0;
+        if (L->ring[c]) {          // a roundabout: a real junction, and never beside another or a bridge
+            if (deg < 3) return 0;
+            for (int d = 0; d < 4; d++) {
+                int q = L->nb[c][d];
+                if (q >= 0 && (L->ring[q] || L->bridge[q])) return 0;
+            }
+        }
+        if (L->limit[c] >= 0 && !((r[0] && r[2] && !r[1] && !r[3]) || (r[1] && r[3] && !r[0] && !r[2]))) return 0;
         if (L->oneway[c] >= 0 && !r[L->oneway[c]]) return 0;
         if ((L->gate[c] >= 0 || L->works[c]) && !((r[0] && r[2] && !r[1] && !r[3]) || (r[1] && r[3] && !r[0] && !r[2]))) return 0;
         int x = c % L->w, y = c / L->w;
         if (x + 1 < L->w && y + 1 < L->h && L->road[c + 1] && L->road[c + L->w] && L->road[c + L->w + 1]) return 0;
     }
     return all_roads_joined(L);
+}
+
+// Is a package in the answer's load fragile? A known colour says; one off the starting load (a variable,
+// -1 the top) is fragile if the design marks its place.
+static int sym_frag(const Design *D, int v) {
+    return v >= 0 ? is_frag(v) : (int)((D->fragm >> (-v - 1)) & 1);
 }
 
 // Builds the level a design stands for: lays out the buildings, works out the starting load that makes
@@ -277,6 +305,11 @@ static int build_level(const Design *D, Level *L, int *eff) {
     memcpy(L->works, D->works, sizeof L->works);
     memcpy(L->oneway, D->oneway, sizeof L->oneway);
     memcpy(L->gate, D->gate, sizeof L->gate);
+    memcpy(L->flip, D->flip, sizeof L->flip);
+    memcpy(L->ring, D->ring, sizeof L->ring);
+    memcpy(L->rubble, D->rubble, sizeof L->rubble);
+    memcpy(L->limit, D->limit, sizeof L->limit);
+    L->armor = D->armor;
     L->start = D->route[0];
     L->ret = D->ret;
     // Buildings in map order, as the loader meets them.
@@ -296,13 +329,13 @@ static int build_level(const Design *D, Level *L, int *eff) {
             L->lcell[L->nl++] = b->cell;
         } else if (b->kind == 2) {
             L->scell[L->ns] = b->cell;
-            L->scol[L->ns] = b->col;
+            L->scol[L->ns] = (b->frag && b->n == 1) ? FRAG(b->col) : b->col;
             L->scnt[L->ns++] = b->n;
             pickups += b->n;
         } else {
             dh[L->nh] = ord[i];
             L->hcell[L->nh] = b->cell;
-            L->hcol[L->nh] = b->kind == 1 ? ANY : b->col;
+            L->hcol[L->nh] = b->col;
             L->hord[L->nh++] = b->n;
         }
     }
@@ -343,6 +376,12 @@ static int build_level(const Design *D, Level *L, int *eff) {
             sym[sp - 1] = sym[sp - 2];
             sym[sp - 2] = a;
         }
+        if (L->flip[t] && sp >= 2)
+            for (int a = 0, z = sp - 1; a < z; a++, z--) {
+                int q = sym[a];
+                sym[a] = sym[z];
+                sym[z] = q;
+            }
 
         for (int any = 0; any < 2; any++)
             for (int a = 0; a < L->nah[t]; a++) {
@@ -352,18 +391,24 @@ static int build_level(const Design *D, Level *L, int *eff) {
                     if (sp == 0) return 0;
                     int v = sym[sp - 1];
                     if (v >= 0) {
-                        if (!any && v != L->hcol[k]) return 0;
+                        if (!any && !fits(v, L->hcol[k])) return 0;
                     } else {
-                        varcol[-v - 1] = any ? D->b[dh[k]].feed[unitc[k] < 5 ? unitc[k] : 4] : L->hcol[k];
+                        // Off the starting load: the house's colour, fragile if the design says that
+                        // place in the load is.
+                        const Bld *bb = &D->b[dh[k]];
+                        int u = unitc[k] < 5 ? unitc[k] : 4;
+                        int base = any ? bb->feed[u] : L->hcol[k];
+                        varcol[-v - 1] = ((D->fragm >> (-v - 1)) & 1) ? FRAG(base) : base;
                     }
                     sp--;
                     unitc[k]++;
                 }
             }
         for (int a = 0; a < L->nah[t]; a++) seenp[L->ah[t][a]]++;
+        // Pickups load, unless the package on top is fragile (then they stay shut: a later pass may load them).
         for (int a = 0; a < L->nas[t]; a++) {
             int k = L->as_[t][a];
-            if (picked[k]) continue;
+            if (picked[k] || (sp > 0 && sym_frag(D, sym[sp - 1]))) continue;
             picked[k] = 1;
             for (int q = 0; q < L->scnt[k]; q++) {
                 if (sp >= MAXSTK) return 0;
@@ -373,11 +418,22 @@ static int build_level(const Design *D, Level *L, int *eff) {
         if (L->nal[t]) {          // the answer stops here and uses the parking locker: back, or in
             int k = L->al[t][0];
             if (held[k] != EMPTY) {
+                if (sp > 0 && sym_frag(D, sym[sp - 1])) return 0;      // (it won't give back onto a fragile one)
                 if (sp >= MAXSTK) return 0;
                 sym[sp++] = held[k];
                 held[k] = EMPTY;
             } else if (sp > 0) {
                 held[k] = sym[--sp];
+                // (Parking the fragile one opens the pickups here.)
+                for (int a = 0; a < L->nas[t]; a++) {
+                    int k2 = L->as_[t][a];
+                    if (picked[k2] || (sp > 0 && sym_frag(D, sym[sp - 1]))) continue;
+                    picked[k2] = 1;
+                    for (int q = 0; q < L->scnt[k2]; q++) {
+                        if (sp >= MAXSTK) return 0;
+                        sym[sp++] = L->scol[k2];
+                    }
+                }
             }
         }
     }
@@ -385,25 +441,31 @@ static int build_level(const Design *D, Level *L, int *eff) {
     for (int k = 0; k < MAXL; k++)
         if (held[k] != EMPTY) return 0;
     for (int j = 0; j < n0; j++)
-        if (varcol[j] < 0 || varcol[j] > 5) return 0;
+        if (varcol[j] < 0 || (varcol[j] > 5 && varcol[j] < FRAG0)) return 0;
     L->nstack = n0;
     for (int j = 0; j < n0; j++) L->stack0[j] = (uint8_t)varcol[n0 - 1 - j];
+    for (int j = 0; j < n0; j++)
+        if (is_frag(L->stack0[j])) L->fragile = 1;
 
     // Now for real. Gates and roadworks on the answer take whatever lets it through.
     State s;
     state_init(L, &s);
     int most = s.sp;
+    uint8_t set[MAXC] = {0};          // (a tile the answer drives twice keeps what its first pass settled)
     for (int i = 1; i < D->nroute; i++) {
         int t = D->route[i], d = dir_between(D, s.pos, t);
         if (d < 0) return 0;
-        if (D->gate[t] >= 0) {
+        if (D->gate[t] >= 0 && !set[t]) {
             if (s.sp == 0) return 0;
-            L->gate[t] = (int8_t)s.stk[s.sp - 1];
+            L->gate[t] = (int8_t)first_col(s.stk[s.sp - 1]);
         }
-        if (D->works[t]) {
+        if (D->works[t] && !set[t]) {
             if (s.deliv < 1) return 0;
             L->works[t] = (uint8_t)(D->works[t] < s.deliv ? D->works[t] : s.deliv);
         }
+        // A weigh bridge on the answer takes just what the answer carries over it (the most, if it crosses twice).
+        if (D->limit[t] >= 0 && (!set[t] || s.sp > L->limit[t])) L->limit[t] = (int8_t)s.sp;
+        set[t] = 1;
         if (can_extend(L, &s, d) != t) return 0;
         step(L, &s, d, t, NULL);
         if (s.sp > most) most = s.sp;
@@ -459,8 +521,9 @@ static int make_map(Design *D, const Slot *S) {
     D->w = w;
     D->h = h;
     D->ret = S->ret;
+    D->armor = S->armor;
     for (int c = 0; c < MAXC; c++) {
-        D->oneway[c] = D->gate[c] = -1;
+        D->oneway[c] = D->gate[c] = D->limit[c] = -1;
         D->at[c] = -1;
     }
     int xs[10], nx = 0, ys[12], ny = 0;
@@ -522,12 +585,27 @@ static int make_map(Design *D, const Slot *S) {
         D->bridge[c] = 1;
         nbr--;
     }
+    // Roundabouts, where the slot has them: a junction of three streets or more, clear of bridges.
+    int nrg = S->omax > 0 ? rrange(S->need[M_RING] ? 1 : 0, S->omax) : 0;
+    for (int tries = 0; tries < 60 && nrg > 0; tries++) {
+        int c = rint_(w * h);
+        if (!D->road[c] || D->bridge[c] || D->ring[c] || road_degree(D, c) < (tries < 30 ? 4 : 3)) continue;
+        int near = 0;
+        for (int d = 0; d < 4; d++) {
+            int q = cell_step(D, c, d);
+            if (q >= 0) near += D->bridge[q] + D->ring[q];
+        }
+        if (near) continue;
+        D->ring[c] = 1;
+        nrg--;
+    }
     return 1;
 }
 
 static const Level *g_wl;
 static long g_wbudget;
 static int g_wtarget, g_wbridge, g_wroute[MAXR], g_wlen;
+static int g_wbash_from;                // the answer's bash: not before this tile
 
 static int walk_route(const State *s) {
     if (g_wbudget-- <= 0) return 0;
@@ -540,6 +618,9 @@ static int walk_route(const State *s) {
     for (int d = 0; d < 4; d++) {
         int c = can_extend(L, s, d);
         if (c < 0) continue;
+        if (crossing(L, s, d, c)) {             // the answer's one bash, somewhere past the opening
+            if (s->len < g_wbash_from) continue;
+        }
         if (L->ret && c == L->start) {
             if (s->len < g_wtarget) continue;        // home too soon
             g_wroute[s->len] = c;
@@ -580,10 +661,15 @@ static int make_route(Design *D, const Slot *S) {
         int st = rint_(n);
         if (!D->road[st] || D->bridge[st] || road_degree(D, st) < (D->ret ? 2 : 1)) continue;
         level_clear(&L, D->w, D->h);
+        if (D->ring[st]) continue;
         memcpy(L.road, D->road, sizeof L.road);
         memcpy(L.bridge, D->bridge, sizeof L.bridge);
+        memcpy(L.ring, D->ring, sizeof L.ring);
         L.start = st;
         L.ret = D->ret;
+        // With tire armor the answer may drive over its own road once (a mislead's never does; otherwise
+        // about half do, and the rest leave the bash to torn-up road the search lays down).
+        L.armor = (S->armor && S->bash != 2 && rint_(100) < (S->bash == 1 ? 60 : 35)) ? 1 : 0;
         level_finish(&L);
         double cover = S->cover_min + 0.08 + rflt() * (0.97 - S->cover_min - 0.08);
         g_wtarget = (int)(cover * nroad);
@@ -592,11 +678,19 @@ static int make_route(Design *D, const Slot *S) {
         if (g_wtarget > nroad - 1) g_wtarget = nroad - 1;
         g_wl = &L;
         g_wbudget = 20000;
+        g_wbash_from = 4 + rint_(g_wtarget > 6 ? g_wtarget - 6 : 1);
         State s;
         state_init(&L, &s);
         g_wroute[0] = st;
         g_wlen = 0;
         if (!walk_route(&s)) continue;
+        if (L.armor) {                  // (it was meant to bash: a walk that didn't is thrown back)
+            int twice = 0;
+            for (int i = 1; i < g_wlen && !twice; i++)
+                for (int j = 0; j < i; j++)
+                    if (g_wroute[j] == g_wroute[i] && !L.bridge[g_wroute[i]] && !L.ring[g_wroute[i]]) twice = 1;
+            if (!twice) continue;
+        }
         D->nroute = g_wlen;
         memcpy(D->route, g_wroute, sizeof(int) * (size_t)g_wlen);
         for (int c = 0; c < MAXC; c++) D->at[c] = -1;
@@ -605,6 +699,12 @@ static int make_route(Design *D, const Slot *S) {
             int twice = 0;
             for (int i = 0; i < g_wlen; i++)
                 if (D->bridge[D->route[i]] && D->at[D->route[i]] != i) twice = 1;
+            if (!twice) continue;
+        }
+        if (S->need[M_RING]) {          // ...and a roundabout level has to come back to one
+            int twice = 0;
+            for (int i = 0; i < g_wlen; i++)
+                if (D->ring[D->route[i]] && D->at[D->route[i]] != i) twice = 1;
             if (!twice) continue;
         }
         return 1;
@@ -668,7 +768,25 @@ static int count_tiles(const Design *D, int which) {
         if (which == M_GATE) n += D->gate[c] >= 0;
         if (which == M_WORKS) n += D->works[c] != 0;
         if (which == M_HUB) n += D->hub[c];
+        if (which == M_TIP) n += D->flip[c];
+        if (which == M_WEIGH) n += D->limit[c] >= 0;
+        if (which == M_RING) n += D->ring[c];
+        if (which == M_RUBBLE) n += D->rubble[c];
     }
+    return n;
+}
+
+// Fragile packages a design asks for: places in the starting load, and pickups holding one.
+static int count_frag(const Design *D) {
+    int n = 0;
+    for (int b = 0; b < 16; b++) n += (D->fragm >> b) & 1;
+    for (int i = 0; i < D->nb; i++) n += D->b[i].kind == 2 && D->b[i].frag && D->b[i].n == 1;
+    return n;
+}
+// The starting load's size, as the design stands (house orders less what the pickups hold).
+static int load_size(const Design *D) {
+    int n = 0;
+    for (int i = 0; i < D->nb; i++) n += D->b[i].kind == 0 ? D->b[i].n : (D->b[i].kind == 2 ? -D->b[i].n : 0);
     return n;
 }
 
@@ -792,19 +910,40 @@ static int mutate(Design *D, const Slot *S) {
         int c = random_road(D);
         if (c < 0 || D->at[c] >= 0 || D->bridge[c]) return 0;
         D->road[c] = 0;
-        D->hub[c] = D->ice[c] = D->works[c] = 0;
-        D->oneway[c] = D->gate[c] = -1;
+        D->hub[c] = D->ice[c] = D->works[c] = D->flip[c] = D->ring[c] = D->rubble[c] = 0;
+        D->oneway[c] = D->gate[c] = D->limit[c] = -1;
         return 1;
     }
     // The slot's own mechanics.
-    int kinds[5], nk = 0;
+    int kinds[12], nk = 0;
     if (S->amax) kinds[nk++] = M_ONEWAY;
     if (S->imax) kinds[nk++] = M_ICE;
     if (S->gmax) kinds[nk++] = M_GATE;
     if (S->wmax) kinds[nk++] = M_WORKS;
     if (S->umax) kinds[nk++] = M_HUB;
+    if (S->tmax) kinds[nk++] = M_TIP;
+    if (S->mmax) kinds[nk++] = M_WEIGH;
+    if (S->omax) kinds[nk++] = M_RING;
+    if (S->xmax) kinds[nk++] = M_RUBBLE;
+    if (S->frag) kinds[nk++] = M_FRAG, kinds[nk++] = M_FRAG;
     if (nk == 0) return 0;
     int kind = kinds[rint_(nk)];
+    if (kind == M_FRAG) {               // a place in the starting load turns fragile (or back), or a pickup's package
+        if (rint_(100) < 35) {
+            if (D->nb == 0) return 0;
+            Bld *b = &D->b[rint_(D->nb)];
+            if (b->kind != 2 || b->n != 1) return 0;
+            if (!b->frag && count_frag(D) >= S->frag) return 0;
+            b->frag = !b->frag;
+            return 1;
+        }
+        int n0 = load_size(D);
+        if (n0 < 1) return 0;
+        int bit = rint_(n0 < 12 ? n0 : 12);
+        if (!((D->fragm >> bit) & 1) && count_frag(D) >= S->frag) return 0;
+        D->fragm ^= (uint16_t)(1u << bit);
+        return 1;
+    }
     int c = random_road(D);
     if (c < 0 || D->bridge[c]) return 0;
     int i = D->at[c];
@@ -850,6 +989,46 @@ static int mutate(Design *D, const Slot *S) {
         D->works[c] = (uint8_t)rrange(1, 4);
         return 1;
     }
+    if (kind == M_TIP) {
+        if (D->flip[c]) {
+            D->flip[c] = 0;
+            return 1;
+        }
+        if (!plain_tile(D, c) || touches_building(D, c) || count_tiles(D, M_TIP) >= S->tmax) return 0;
+        D->flip[c] = 1;
+        return 1;
+    }
+    if (kind == M_WEIGH) {
+        if (D->limit[c] >= 0) {
+            D->limit[c] = -1;
+            return 1;
+        }
+        if (!plain_tile(D, c) || !straight2(D, c) || count_tiles(D, M_WEIGH) >= S->mmax) return 0;
+        D->limit[c] = (int8_t)rrange(0, 3);          // (on the answer, build_level sets what the answer carries)
+        return 1;
+    }
+    if (kind == M_RUBBLE) {
+        if (D->rubble[c]) {
+            D->rubble[c] = 0;
+            return 1;
+        }
+        if (!plain_tile(D, c) || count_tiles(D, M_RUBBLE) >= S->xmax) return 0;
+        D->rubble[c] = 1;
+        return 1;
+    }
+    if (kind == M_RING) {
+        if (D->ring[c]) {
+            D->ring[c] = 0;
+            return 1;
+        }
+        if (!plain_tile(D, c) || touches_building(D, c) || road_degree(D, c) < 3 || count_tiles(D, M_RING) >= S->omax) return 0;
+        for (int d = 0; d < 4; d++) {
+            int q = cell_step(D, c, d);
+            if (q >= 0 && (D->ring[q] || D->bridge[q])) return 0;
+        }
+        D->ring[c] = 1;
+        return 1;
+    }
     if (D->hub[c]) {
         D->hub[c] = 0;
         return 1;
@@ -865,6 +1044,8 @@ typedef struct {
     double fit;
     int eff, flavor_ok, need_ok;
     long nshort;          // winning routes as short as the shortest (for fuel: the tank holds that much)
+    long plain;           // a mislead slot: winning routes with the tire armor taken away (-1: not worked out)
+    int dirty;            // ...and some winning plan exists only thanks to a bash
     Report R;
 } Eval;
 
@@ -877,7 +1058,16 @@ static void strip_kind(Level *L, int kind) {
         if (kind == M_HUB) L->hub[c] = 0;
         if (kind == M_ICE) L->ice[c] = 0;
         if (kind == M_WORKS) L->works[c] = 0;
+        if (kind == M_TIP) L->flip[c] = 0;
+        if (kind == M_WEIGH) L->limit[c] = -1;
+        if (kind == M_RING) L->ring[c] = 0;
+        if (kind == M_RUBBLE) L->rubble[c] = 0;
     }
+    if (kind == M_FRAG) {
+        for (int j = 0; j < L->nstack; j++) L->stack0[j] = (uint8_t)first_col(L->stack0[j]);
+        for (int k = 0; k < L->ns; k++) L->scol[k] = first_col(L->scol[k]);
+    }
+    if (kind == M_ARMOR) L->armor = 0;
     if (kind == M_RET) L->ret = 0;
     level_finish(L);
 }
@@ -904,12 +1094,21 @@ static int kind_matters(const Level *L, const Report *R, int kind) {
     if (kind == M_ICE && P->used_ice < 1) return 0;
     if (kind == M_WORKS && P->used_works < 1) return 0;
     if (kind == M_RET && !L->ret) return 0;
+    if (kind == M_FRAG && P->shield < 1) return 0;       // (a pickup has to be passed shut on the way)
+    if (kind == M_TIP && P->flips < 1) return 0;
+    if (kind == M_WEIGH && P->used_weigh < 1) return 0;
+    if (kind == M_RING && P->used_ring2 < 1) return 0;
+    if (kind == M_RUBBLE && !L->rubm) return 0;
+    // (The bash that counts cuts straight across the van's own road, or goes through road torn up beforehand:
+    // not one that turns on the old road or ends on it. Steven, 19 Nov.)
+    if (kind == M_ARMOR && P->bash_cross + P->bash_rubble < 1) return 0;
     static Level L2;
     static Solve S2;
     L2 = *L;
     strip_kind(&L2, kind);
     memset(&S2, 0, sizeof S2);
     solve(&L2, &S2, R->routes + 40, 60000);
+    if (kind == M_ARMOR) return S2.count == 0;          // (the armor matters when there's no winning without it)
     return S2.count != R->routes;
 }
 
@@ -994,6 +1193,21 @@ static double fit_of(const Level *L, Eval *E, const Slot *S) {
             f -= 3;
             E->need_ok = 0;
         }
+    if (S->armor && S->bash == 2) {
+        // A mislead: the bash looks useful and never is. It can be won without, the natural line doesn't
+        // bash, and no winning plan needs one (evaluate works that out).
+        if (E->plain <= 0 || P->bashes) {
+            f -= 4;
+            E->need_ok = 0;
+        } else if (E->dirty) {
+            f -= 1.5;
+        }
+    }
+    if (S->xbash && P->bash_rubble < 1) {
+        f -= 3;
+        E->need_ok = 0;
+    }
+    if (P->bashes && P->bash_at * 5 < P->len) f -= 0.8;          // a bash in the first fifth is a throwaway
     E->flavor_ok = flavor_fits(S, R);
     if (!E->flavor_ok) f -= 2;
     f -= 0.08 * R->mech_tiles;          // signs only where they earn their place
@@ -1048,9 +1262,52 @@ static int evaluate(const Design *D, const Slot *S, Level *L, Eval *E, long budg
     R->capped = SV.capped;
     R->shortest = SV.short_len - 1;
     E->nshort = SV.nshort;
+    E->plain = -1;
+    E->dirty = 0;
+    int nplain = -1;
+    if (S->armor && S->bash == 2 && !SV.capped) {
+        // A mislead slot. With a bash to spare, any winning drive can also pop into a side street and bash
+        // back out: the same plan, driven sillier. So what counts as "the answers" is what wins WITHOUT the
+        // armor, and the level is clean if every winning drive with it makes the same stops as one of those.
+        static Level L3;
+        static Solve S3;
+        static int sol3[MAXSOL][MAXR], len3[MAXSOL];
+        L3 = *L;
+        strip_kind(&L3, M_ARMOR);
+        memset(&S3, 0, sizeof S3);
+        S3.keep = 1;
+        S3.maxkeep = MAXSOL;
+        S3.routes = sol3;
+        S3.rlen = len3;
+        solve(&L3, &S3, 400, 80000);
+        E->plain = S3.count;
+        if (S3.count > 0 && !S3.capped) {
+            uint64_t base[MAXSOL];
+            int nbse = 0;
+            g_hash_nob = 1;
+            for (int k = 0; k < S3.nkept; k++) {
+                uint64_t hsh = plan_hash(&L3, sol3[k], len3[k]);
+                int dup = 0;
+                for (int j = 0; j < nbse; j++)
+                    if (base[j] == hsh) dup = 1;
+                if (!dup) base[nbse++] = hsh;
+            }
+            for (int k = 0; k < SV.nkept && !E->dirty; k++) {
+                uint64_t hsh = plan_hash(L, g_sol2[k], g_sollen2[k]);
+                int found = 0;
+                for (int j = 0; j < nbse; j++)
+                    if (base[j] == hsh) found = 1;
+                if (!found) E->dirty = 1;
+            }
+            g_hash_nob = 0;
+            if (SV.count > SV.nkept || S3.count > S3.nkept) E->dirty = 1;       // (too many to compare: not clean)
+            R->routes = S3.count;
+            nplain = nbse;
+        }
+    }
     census(L, R);
     R->who = S->who;
-    if (SV.capped || SV.count > 40 * S->rmax + 40) {
+    if (SV.capped || R->routes > 40 * S->rmax + 40) {
         // Far too open to be worth walking: just say how far off it is.
         E->fit = -20.0 - 3.0 * log2((double)SV.count + (SV.capped ? 400 : 0));
         E->flavor_ok = E->need_ok = 0;
@@ -1065,7 +1322,7 @@ static int evaluate(const Design *D, const Slot *S, Level *L, Eval *E, long budg
             if (seen[j] == hsh) dup = 1;
         if (!dup) seen[np++] = hsh;
     }
-    R->plans = np;
+    R->plans = nplain >= 0 ? nplain : np;
     State s0;
     state_init(L, &s0);
     set_player(S->who);
@@ -1113,6 +1370,8 @@ static void print_level(const Level *L) {
         } else if (hk >= 0) {
             putchar(L->hcol[hk] == ANY ? 'w' : COLS[L->hcol[hk]]);
             if (L->hord[hk] > 1) printf("%d", L->hord[hk]);
+        } else if (sk >= 0 && is_frag(L->scol[sk])) {
+            printf("%c!", COLS[first_col(L->scol[sk])] - 32);
         } else if (sk >= 0) {
             putchar(COLS[L->scol[sk]] - 32);
             if (L->scnt[sk] > 1) printf("%d", L->scnt[sk]);
@@ -1132,13 +1391,24 @@ static void print_level(const Level *L) {
             printf("=%c", COLS[L->gate[c]]);
         else if (L->works[c])
             printf("c%d", L->works[c]);
+        else if (L->flip[c])
+            putchar('%');
+        else if (L->ring[c])
+            printf("()");
+        else if (L->rubble[c])
+            putchar('x');
+        else if (L->limit[c] >= 0)
+            printf("m%d", L->limit[c]);
         else
             putchar('#');
     }
     printf("\",\"stack\":\"");
     if (L->nstack == 0) putchar('-');
-    for (int j = 0; j < L->nstack; j++) putchar(COLS[L->stack0[j]]);
-    printf("\"");
+    for (int j = 0; j < L->nstack; j++) {
+        putchar(COLS[first_col(L->stack0[j])]);
+        if (is_frag(L->stack0[j])) putchar('!');
+    }
+    printf("\",\"armor\":%d", L->armor);
 }
 
 // A place for a present: plain road no winning line needs, a few tiles on from where the drive ends ("the
@@ -1151,7 +1421,8 @@ static void gift_search(const Level *L, const State *s, int depth, u128 onroute)
         State t = *s;
         step(L, &t, d, nx, NULL);
         if (depth + 1 >= 2 && depth + 1 <= 4 && !(onroute & BIT(nx)) && L->road[nx] && L->oneway[nx] < 0 && L->gate[nx] < 0 && !L->bridge[nx] &&
-            !L->hub[nx] && !L->ice[nx] && !L->works[nx] && depth + 1 > g_gdepth) {
+            !L->hub[nx] && !L->ice[nx] && !L->works[nx] && !L->flip[nx] && !L->ring[nx] && !L->rubble[nx] && L->limit[nx] < 0 &&
+            depth + 1 > g_gdepth) {
             g_gdepth = depth + 1;
             g_gbest = nx;
         }
@@ -1185,8 +1456,8 @@ static void print_cand(const Slot *S, const Level *L, const Eval *E, int restart
     snprintf(L2.id, sizeof L2.id, "%d", S->slot);
     report(&L2, &R, 3000000, S->who);
     if (!R.ok) return;
-    printf("CAND {\"slot\":%d,\"seed\":%d,\"restart\":%d,\"fit\":%.3f,\"flavor\":\"%s\",\"flavor_ok\":%d,\"need_ok\":%d,", S->slot, S->seed, restart,
-           E->fit, FLAVOR_NAME[S->flavor], E->flavor_ok, E->need_ok);
+    printf("CAND {\"slot\":%d,\"seed\":%d,\"restart\":%d,\"fit\":%.3f,\"flavor\":\"%s\",\"flavor_ok\":%d,\"need_ok\":%d,\"plain\":%ld,\"dirty\":%d,",
+           S->slot, S->seed, restart, E->fit, FLAVOR_NAME[S->flavor], E->flavor_ok, E->need_ok, E->plain, E->dirty);
     print_level(&L2);
     int g = S->gift ? gift_spot(&L2, &R) : -1;
     if (g >= 0) printf(",\"gift\":[%d,%d]", g % L2.w, g / L2.w);
@@ -1201,7 +1472,13 @@ static void print_cand(const Slot *S, const Level *L, const Eval *E, int restart
             if (k == M_HUB && L2.hub[c]) present = 1;
             if (k == M_ICE && L2.ice[c]) present = 1;
             if (k == M_WORKS && L2.works[c]) present = 1;
+            if (k == M_TIP && L2.flip[c]) present = 1;
+            if (k == M_WEIGH && L2.limit[c] >= 0) present = 1;
+            if (k == M_RING && L2.ring[c]) present = 1;
+            if (k == M_RUBBLE && L2.rubble[c]) present = 1;
         }
+        if (k == M_FRAG && L2.fragile) present = 1;
+        if (k == M_ARMOR && L2.armor) present = 1;
         if (k == M_PICK && L2.ns) present = 1;
         if (k == M_RET && L2.ret) present = 1;
         for (int h = 0; h < L2.nh; h++) {
@@ -1268,10 +1545,12 @@ static void prune_idle(Design *D, const Slot *S, Level *L, Eval *E) {
     static Level L2;
     static Eval e2;
     for (int c = 0; c < D->w * D->h; c++) {
-        if (!D->road[c] || !(D->oneway[c] >= 0 || D->gate[c] >= 0 || D->hub[c] || D->ice[c] || D->works[c])) continue;
+        if (!D->road[c] || !(D->oneway[c] >= 0 || D->gate[c] >= 0 || D->hub[c] || D->ice[c] || D->works[c] || D->flip[c] || D->rubble[c] ||
+                             D->limit[c] >= 0))
+            continue;
         t = *D;
-        t.oneway[c] = t.gate[c] = -1;
-        t.hub[c] = t.ice[c] = t.works[c] = 0;
+        t.oneway[c] = t.gate[c] = t.limit[c] = -1;
+        t.hub[c] = t.ice[c] = t.works[c] = t.flip[c] = t.rubble[c] = 0;
         if (evaluate(&t, S, &L2, &e2, 300000) && e2.fit >= E->fit - 0.05) {
             *D = t;
             *L = L2;

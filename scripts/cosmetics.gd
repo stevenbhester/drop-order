@@ -31,6 +31,9 @@ const ITEMS := {
 	"hq_corner": {"kind": "paint", "name": "Corner Office", "from": "", "body": Color("5b4f8a"), "cab": Color("2c2550"), "pattern": "pinstripe"},
 	"hq_buyout": {"kind": "paint", "name": "Leveraged Buyout", "from": "", "body": Color("ff7a33"), "cab": Color("7a2f0a"), "pattern": "argyle"},
 	"hq_baron": {"kind": "paint", "name": "The Baron's Own", "from": "", "body": Color("2a1f3d"), "cab": Color("d4a72c"), "pattern": "baron"},
+	# After the route (jobs 101-169): his wrecking crews' livery (job 111's boss), and space (the last chest).
+	"hq_wrecker": {"kind": "paint", "name": "Wrecking Crew", "from": "", "body": Color("ffc93c"), "cab": Color("2b2320"), "pattern": "hazard"},
+	"orbit": {"kind": "paint", "name": "Low Orbit", "from": "", "body": Color("1b1f4a"), "cab": Color("e9edf5"), "pattern": "orbit"},
 	"monster_truck": {"kind": "ride", "name": "Kuma's Monster Truck", "from": "", "body": Color("e8473c"), "cab": Color("23222b")},
 	"scooter": {"kind": "ride", "name": "Zippy Scooter", "from": "", "body": Color("3fc7a6"), "cab": Color("2b2f38")},
 	"ice_cream": {"kind": "ride", "name": "Mr. Frosty", "from": "", "body": Color("fff4f8"), "cab": Color("ff7aa8")},
@@ -47,6 +50,7 @@ const ITEMS := {
 	"classic_car": {"kind": "ride", "name": "Cole's Classic", "from": "", "body": Color("c9ced6"), "cab": Color("2b2f38")},
 	"lab": {"kind": "ride", "name": "Twinkle's Lab", "from": "", "body": Color("b07a4c"), "cab": Color("a78bfa")},
 	"zero": {"kind": "ride", "name": "Zero the Steed", "from": "", "body": Color("1f1d24"), "cab": Color("f4f1ea")},
+	"runner": {"kind": "ride", "name": "Jess & Thomas's Ideal Runner", "from": "", "body": Color("ffd23f"), "cab": Color("3346b0")},
 	"wreck": {"kind": "trail", "name": "Torn-Up Road", "from": "", "need": 0},
 	"river": {"kind": "trail", "name": "River Run", "from": "", "need": 70},
 	"mountains": {"kind": "trail", "name": "Mountain Range", "from": "", "need": 150},
@@ -55,6 +59,13 @@ const ITEMS := {
 	"lava": {"kind": "trail", "name": "Lava Flow", "from": "", "need": 450},
 	"zombies": {"kind": "trail", "name": "Zombie Horde", "from": "", "need": 550},
 	"money": {"kind": "trail", "name": "Money to Burn", "from": "", "need": -1},
+	# The late trails (AliveTrails), won on jobs 101-169: from the bosses and the chests (-1: not by count).
+	"rats": {"kind": "trail", "name": "Rat Race", "from": "", "need": -1},
+	"kraken": {"kind": "trail", "name": "Kraken Arms", "from": "", "need": -1},
+	"vines": {"kind": "trail", "name": "Overgrowth", "from": "", "need": -1},
+	"shrooms": {"kind": "trail", "name": "Glow Shrooms", "from": "", "need": -1},
+	"lightning": {"kind": "trail", "name": "Thunder Road", "from": "", "need": -1},
+	"blackhole": {"kind": "trail", "name": "Black Holes", "from": "", "need": -1},
 	# Looks (Looks): the game's own styling. The first of each kind is free; the rest unlock late, with packages delivered.
 	"pkg_box": {"kind": "package", "name": "Cardboard Box", "from": "", "need": 0},
 	"pkg_hatbox": {"kind": "package", "name": "Hatboxes", "from": "", "need": 325},
@@ -66,6 +77,7 @@ const ITEMS := {
 	"q_chute": {"kind": "queue", "name": "The Chute", "from": "", "need": 0},
 	"q_conveyor": {"kind": "queue", "name": "Conveyor Belt", "from": "", "need": 275},
 	"q_neon": {"kind": "queue", "name": "Neon Tube", "from": "", "need": 525},
+	"q_aquarium": {"kind": "queue", "name": "Fish Tank", "from": "", "need": -1},
 	"road_asphalt": {"kind": "road", "name": "Asphalt", "from": "", "need": 0},
 	"road_cobbles": {"kind": "road", "name": "Cobblestones", "from": "", "need": 250},
 	"road_neon": {"kind": "road", "name": "Night Drive", "from": "", "need": 600},
@@ -73,6 +85,11 @@ const ITEMS := {
 	"ui_midnight": {"kind": "controls", "name": "Midnight Buttons", "from": "", "need": 210},
 	"ui_bubblegum": {"kind": "controls", "name": "Bubblegum Buttons", "from": "", "need": 400},
 	"ui_mint": {"kind": "controls", "name": "Mint Buttons", "from": "", "need": 625},
+	# Buttons with a bit of life in them (Looks.draw_skin), from the chests past job 100.
+	"ui_hazard": {"kind": "controls", "name": "Hazard Buttons", "from": "", "need": -1},
+	"ui_lava": {"kind": "controls", "name": "Lava Lamp Buttons", "from": "", "need": -1},
+	"ui_neon": {"kind": "controls", "name": "Neon Sign Buttons", "from": "", "need": -1},
+	"ui_starfield": {"kind": "controls", "name": "Starfield Buttons", "from": "", "need": -1},
 	"party_hat": {"kind": "topper", "name": "Party Hat", "from": ""},
 	"hard_hat": {"kind": "topper", "name": "Hard Hat", "from": ""},
 	"crown": {"kind": "topper", "name": "Gold Crown", "from": ""},
@@ -85,16 +102,18 @@ const ITEMS := {
 	"soup_bowl": {"kind": "topper", "name": "Door Bowl", "from": "Door Bowl"},
 }
 ## Garage order.
-const ORDER := ["monster_truck", "scooter", "shark", "eazy_van", "dreamsicle", "classic_car", "lab", "zero", "ice_cream", "rocket_van", "hover_van",
+const ORDER := ["monster_truck", "runner", "scooter", "shark", "eazy_van", "dreamsicle", "classic_car", "lab", "zero", "ice_cream", "rocket_van", "hover_van",
 	"race_car", "bassinet", "caterpillar", "minivan", "pillow_tower",
 	"classic", "deep_field", "gloaming", "duskwood", "mosaic_moth", "racing", "blueprint", "gold_rush",
 	"hq_grey", "hq_pinstripe", "hq_boardroom", "hq_gold_card", "hq_funny_money", "hq_velvet", "hq_penthouse", "hq_parachute",
-	"hq_shareholder", "hq_offshore", "hq_ticker", "hq_bull", "hq_monocle", "hq_corner", "hq_buyout", "hq_baron",
+	"hq_shareholder", "hq_offshore", "hq_ticker", "hq_bull", "hq_monocle", "hq_corner", "hq_buyout", "hq_baron", "hq_wrecker", "orbit",
 	"party_hat", "hard_hat", "cone_hat", "crown", "drizzlet", "bonkle", "sprout", "rivet", "puffball", "soup_bowl",
 	"wreck", "river", "mountains", "hearts", "meteors", "lava", "zombies", "money",
+	"rats", "kraken", "vines", "shrooms", "lightning", "blackhole",
 	"road_asphalt", "road_cobbles", "road_neon",
 	"pkg_box", "pkg_hatbox", "pkg_crate", "pkg_capsule", "bld_classic", "bld_gingerbread", "bld_castle",
-	"q_chute", "q_conveyor", "q_neon", "ui_classic", "ui_midnight", "ui_bubblegum", "ui_mint"]
+	"q_chute", "q_conveyor", "q_neon", "q_aquarium", "ui_classic", "ui_midnight", "ui_bubblegum", "ui_mint",
+	"ui_hazard", "ui_lava", "ui_neon", "ui_starfield"]
 ## The garage's tabs, by what the cosmetics change. A tab stays locked (greyed) until something in it other
 ## than its free defaults is yours, so the late, buried kinds don't crowd a new player.
 const TABS := [
@@ -110,12 +129,14 @@ const BANNERS := {"ride": "NEW RIDE!", "paint": "NEW PAINT JOB!", "topper": "NEW
 	"road": "NEW ROAD!", "package": "NEW PACKAGES!", "building": "NEW BUILDINGS!", "queue": "NEW QUEUE!", "controls": "NEW CONTROLS!"}
 ## Rides that move (they're redrawn every frame in the garage).
 const ANIMATED := ["sprout", "rivet", "puffball", "monster_truck", "rocket_van", "hover_van", "party_hat",
-	"bassinet", "caterpillar", "pillow_tower", "shark", "eazy_van", "dreamsicle", "classic_car", "lab", "zero"]
+	"bassinet", "caterpillar", "pillow_tower", "shark", "eazy_van", "dreamsicle", "classic_car", "lab", "zero", "runner"]
+## Rides that are everybody's from the start (Progress.owns): nothing to find.
+const FREE := ["runner"]
 
 
 ## The rides that are somebody, not something, and what to call them ("Take her out for a spin"). Zero's is
 ## capitalised on purpose: Zero IS Him. Anything not here is "it".
-const PRONOUN := {"zero": "Him", "ice_cream": "him", "shark": "him", "caterpillar": "her"}
+const PRONOUN := {"zero": "Him", "ice_cream": "him", "shark": "him", "caterpillar": "her", "runner": "them"}
 
 
 ## "it" for a thing, "him"/"her" for a somebody (PRONOUN).
@@ -143,6 +164,7 @@ const GO := {
 	"classic_car": ["Motor!", "MOTOR BABY MOTOR", "Motor on!"],
 	"lab": ["Brew it!", "BREW BABY BREW", "Brew on!"],
 	"zero": ["Zoom!", "ZOOMIES!", "Zoom on!"],
+	"runner": ["Run!!", "RUN BABY RUN", "Run on!"],
 }
 
 
@@ -162,6 +184,12 @@ const TRAIL_CTA := {
 	"lava": "Turn up the heat",
 	"zombies": "Raise the dead",
 	"money": "Make it rain",
+	"rats": "Join the rat race",
+	"kraken": "Release the kraken",
+	"vines": "Let it grow",
+	"shrooms": "Light up the night",
+	"lightning": "Bring the thunder",
+	"blackhole": "Swallow the road",
 }
 
 
@@ -204,6 +232,17 @@ static func tint(id: String) -> Color:
 		"lava": return Color("ff6a1a")
 		"zombies": return Color("8fbf6a")
 		"money": return Color("3fae5b")
+		"rats": return Color("8d8a93")
+		"kraken": return Color("9b4dca")
+		"vines": return Color("4caf50")
+		"shrooms": return Color("35e0c4")
+		"lightning": return Color("6fd8ff")
+		"blackhole": return Color("7b3fe4")
+		"q_aquarium": return Color("3f9fe0")
+		"ui_hazard": return Color("ffc93c")
+		"ui_lava": return Color("ff7a3c")
+		"ui_neon": return Color("ff4fd8")
+		"ui_starfield": return Color("3b4a9a")
 		"pkg_hatbox": return Color("ff8fb1")
 		"pkg_crate": return Color("c98a4b")
 		"pkg_capsule": return Color("7ad7ff")
@@ -325,6 +364,28 @@ static func draw_pattern(ci: CanvasItem, paint: String, r: Rect2) -> void:
 				var x := r.position.x + r.size.x * k / 9.0
 				ci.draw_line(Vector2(x, r.position.y), Vector2(x, r.end.y), Color("d4a72c", 0.35), s * 0.025)
 			_crest(ci, r.get_center(), s * 0.28)
+		"hazard":
+			# Black-and-yellow hazard stripes, slanted, down the side; a little amber beacon.
+			var n := 7
+			for k in n:
+				var x0 := r.position.x + r.size.x * k / n
+				var x1 := x0 + r.size.x / n * 0.5
+				var sl := r.size.y * 0.35
+				var poly := PackedVector2Array([Vector2(maxf(x0, r.position.x), r.position.y), Vector2(minf(x1, r.end.x), r.position.y),
+					Vector2(clampf(x1 - sl, r.position.x, r.end.x), r.end.y), Vector2(clampf(x0 - sl, r.position.x, r.end.x), r.end.y)])
+				if Geometry2D.triangulate_polygon(poly).size() > 0:
+					ci.draw_colored_polygon(poly, Color("2b2320", 0.85))
+			ci.draw_circle(r.position + Vector2(r.size.x * 0.82, r.size.y * 0.5), s * 0.12, Color("ff8a2a"))
+			ci.draw_circle(r.position + Vector2(r.size.x * 0.82, r.size.y * 0.5), s * 0.06, Color("ffe28a"))
+		"orbit":
+			# A ringed planet (its ring edge-on) and stars.
+			for g in [Vector2(0.1, 0.2), Vector2(0.9, 0.78), Vector2(0.72, 0.16), Vector2(0.2, 0.82)]:
+				ci.draw_circle(r.position + g * r.size, s * 0.025, Color(1, 1, 1, 0.85))
+			var pc := r.position + Vector2(r.size.x * 0.45, r.size.y * 0.5)
+			ci.draw_circle(pc, s * 0.2, Color("ff9a5c"))
+			ci.draw_circle(pc + Vector2(-s * 0.05, -s * 0.05), s * 0.09, Color("ffc08a"))
+			ci.draw_line(pc + Vector2(-s * 0.36, s * 0.1), pc + Vector2(s * 0.36, -s * 0.1), Color("e9edf5", 0.9), s * 0.05, true)
+			Icons.star(ci, r.position + Vector2(r.size.x * 0.82, r.size.y * 0.42), s * 0.08, Color("ffe9a8"))
 		"stripes":
 			for sy in [-0.12, 0.12]:
 				ci.draw_rect(Rect2(r.position + Vector2(0, r.size.y * (0.5 + sy) - s * 0.05), Vector2(r.size.x, s * 0.1)), Color.WHITE)
@@ -441,7 +502,7 @@ static func draw_topper(ci: CanvasItem, id: String, c: Vector2, s: float, t := 0
 ## `base`: the transform the caller has set on `ci` with draw_set_transform, if any (a ride that turns
 ## its own parts, like the pillow tower, has to draw within it).
 static func draw_ride(ci: CanvasItem, id: String, L: float, W: float, cargo: Variant, t := 0.0, paint := "classic", win := -1.0, up := Vector2.UP, base := Transform2D.IDENTITY) -> Vector2:
-	if id in ["race_car", "bassinet", "caterpillar", "minivan", "pillow_tower", "shark", "eazy_van", "dreamsicle", "classic_car", "lab", "zero"]:
+	if id in ["race_car", "bassinet", "caterpillar", "minivan", "pillow_tower", "shark", "eazy_van", "dreamsicle", "classic_car", "lab", "zero", "runner"]:
 		return FriendRides.draw(ci, id, L, W, cargo, t, paint, win, up, base)
 	match id:
 		"monster_truck":

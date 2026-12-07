@@ -26,7 +26,7 @@ const GRASS := Rect2(-470, -395, 940, 790)
 ## passes lands on the beat: the depot on 0 (it loads up), the houses on theirs (each colour its own note),
 ## the two bridges (to-tok) and the gate (ka-chunk). Those sounds are in the tune; nothing here plays one.
 const THEME := "res://audio/theme.wav"
-const THEME_BPM := 132.0
+const THEME_BPM := 120.0          # (132 until 23 Nov: tools/make_theme.py BPM, keep them equal)
 const LAP_BEATS := 16.0
 const THEME_DB := -7.0
 const BRIDGE_BEATS := [4.0, 12.0]
@@ -87,16 +87,18 @@ func setup(lvls: Array) -> void:
 	_levels = lvls
 
 
+## The route's done: jobs 1 to 100 (what the OG 100 waits for; the road beyond doesn't hide it again).
 func _all_beaten() -> bool:
 	if _levels.is_empty():
 		return false
 	for L in _levels:
-		if not Progress.is_complete(L.number):
+		if L.number < Progress.ARMOR_FROM and not Progress.is_complete(L.number):
 			return false
 	return true
 
 
 func _ready() -> void:
+	add_to_group("music_level")
 	theme = UiTheme.theme()
 	_build_path()
 	_scene = Node2D.new()
@@ -440,7 +442,13 @@ func _tune() -> void:
 	_music.volume_db = -30.0
 	_music.play()
 	_music_tw = create_tween()
-	_music_tw.tween_property(_music, "volume_db", THEME_DB, 0.5).set_ease(Tween.EASE_OUT)
+	_music_tw.tween_property(_music, "volume_db", THEME_DB + Progress.music_db(), 0.5).set_ease(Tween.EASE_OUT)
+
+
+## The Music slider moved (OptionsMenu): the theme to the new level.
+func refresh_level() -> void:
+	if _music and _music.playing and not (_music_tw and _music_tw.is_valid() and _music_tw.is_running()):
+		_music.volume_db = THEME_DB + Progress.music_db()
 
 
 ## What happens between beats `b0` and `b1` of the lap (b1 < b0: the van's just passed the depot).

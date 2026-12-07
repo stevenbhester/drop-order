@@ -51,6 +51,11 @@ func line() -> String:
 		"bridge": return "Bridge: drive straight across. Over once, under once."
 		"gate": return "Gate: opens only when your top package is %s." % n
 		"hub": return "Spinner: swaps your top two packages."
+		"tipper": return "Tipper: turns your whole load upside down. The bottom package is next out."
+		"fragile": return "Fragile! A %s package with glass inside. While it's on top, nothing gets loaded on it." % n
+		"weigh": return "Weigh bridge: you can cross with %d package%s aboard, or fewer." % [count, "" if count == 1 else "s"]
+		"ring": return "Roundabout: it never tears up. Drive through it as often as you like."
+		"armor": return "Tire armor: once a job, bash over torn-up road."
 		"pickup": return "Pick-up! Loads a %s package on TOP of your load." % n
 		"warehouse": return "Big pick-up: loads +%d %s packages on top, all at once." % [count, n]
 		"house": return "Drop-off: wants a %s package. Bring it when it's on top!" % n
@@ -65,7 +70,8 @@ func line() -> String:
 		"locker": return "Locker: a drop-off that takes whatever's on top." if count <= 1 else "Locker: a drop-off for the next %d packages, whatever they are." % count
 		"park": return "Parking locker: keeping a %s package. Stop beside it and tap it to get it back on top." % n if count > 0 else "Parking locker: stop beside it and tap it to leave your top package here for later."
 		"works": return "Roadworks: opens after %d more deliver%s." % [count, "y" if count == 1 else "ies"] if count > 0 else "Roadworks: open now!"
-		"wreck": return "Torn-up road. You can't drive here again."
+		"wreck": return "Torn-up road. You can't drive here again." if count != 2 else ("Torn-up road. Your tire armor can bash across it, once (not straight back the way you came)." if col_name == "ready" else "Torn-up road. Your bash is spent: you can't drive here again.")
+		"rubble": return "Torn-up road, wrecked before you got here. " + ("Your tire armor can bash over it, once." if col_name != "spent" else "Your bash is spent.")
 	return ""
 
 
@@ -327,6 +333,91 @@ func _picture(p: Rect2) -> void:
 				Icons.star(self, c + Vector2(-s * 0.3 + i * s * 0.15, -s * 0.3), s * 0.06, Palette.STAR_GOLD if i < dn else Color(Palette.TEXT, 0.15))
 			if open:
 				_van(c + Vector2(lerpf(-s * 0.3, s * 0.4, (loop - 0.55) / 0.45), 0), s * 0.26, 0.0)
+		"tipper":
+			# Three packages: the stack turns over, top to bottom.
+			var u := clampf((loop - 0.3) / 0.4, 0.0, 1.0)
+			var names := ["red", "blue", "green"]
+			for i in 3:
+				var at := c + Vector2(sin(PI * u) * s * 0.22 * (1 - i), lerpf((i - 1) * s * 0.2, (1 - i) * s * 0.2, u))
+				DrawUtil.parcel(self, at, Vector2(s * 0.36, s * 0.17), Palette.pkg(names[i]), false)
+		"weigh":
+			# Too many aboard: stopped. One fewer: across.
+			_road(c + Vector2(-s * 0.42, s * 0.16), c + Vector2(s * 0.42, s * 0.16), s * 0.3)
+			var heavy := loop < 0.45
+			var n := maxi(count, 1)
+			for i in (n + 1 if heavy else n):
+				DrawUtil.parcel(self, c + Vector2(-s * 0.3 + i * s * 0.15, -s * 0.3), Vector2(s * 0.13, s * 0.1), Palette.pkg(["red", "blue", "green", "yellow"][i % 4]), false)
+			draw_circle(c + Vector2(s * 0.12, s * 0.16), s * 0.13, Palette.CRASH if heavy else Palette.CHECK)
+			draw_circle(c + Vector2(s * 0.12, s * 0.16), s * 0.095, Color.WHITE)
+			var wf := UiTheme.font()
+			var wpx := int(s * 0.15)
+			var ww := wf.get_string_size(str(n), HORIZONTAL_ALIGNMENT_LEFT, -1, wpx).x
+			draw_string(wf, c + Vector2(s * 0.12 - ww / 2.0, s * 0.16 + wpx * 0.34), str(n), HORIZONTAL_ALIGNMENT_LEFT, -1, wpx, Palette.TEXT)
+			_van(c + Vector2(-s * 0.26 if heavy else lerpf(-s * 0.26, s * 0.4, (loop - 0.45) / 0.55), s * 0.16), s * 0.26, 0.0)
+		"rubble", "armor":
+			# Torn-up road, and the van bashes through it on its armored tires.
+			_road(c + Vector2(-s * 0.42, 0), c + Vector2(s * 0.42, 0), s * 0.3)
+			RoadKit.rubble(self, c + Vector2(s * 0.08, 0), s * 0.3, 5, _org, _scl)
+			var vx := lerpf(-s * 0.4, s * 0.38, loop)
+			var hit := absf(vx - s * 0.08) < s * 0.12
+			_van(c + Vector2(vx, 0), s * 0.26, 0.0)
+			# The ram bumper (ArmorRam): on the front until it hits, then flying off.
+			var L := s * 0.26
+			var W := L * 0.62
+			draw_set_transform(_xf_origin() + c * _xf_scale(), 0.0, Vector2.ONE * _xf_scale())
+			if loop < 0.55:
+				ArmorRam.draw(self, L, W, loop * 6.0, 0.0, Vector2(vx, 0))
+			elif loop < 0.85:
+				var u := (loop - 0.55) / 0.3
+				ArmorRam.draw(self, L, W, 0.0, 1.0 - u, Vector2(vx + s * 0.25 * u, -s * 0.2 * sin(PI * u)), u * 5.0, 1.0 - u)
+			draw_set_transform(_xf_origin(), 0.0, Vector2.ONE * _xf_scale())
+			if hit:
+				for i in 8:
+					var a := i * TAU / 8.0 + loop * 9.0
+					draw_line(c + Vector2(s * 0.08, 0) + Vector2(cos(a), sin(a)) * s * 0.14, c + Vector2(s * 0.08, 0) + Vector2(cos(a), sin(a)) * s * 0.24, Color("ffc53d"), s * 0.03, true)
+		"ring":
+			# Through the roundabout twice: in from the left and up, then in from below and out to the right.
+			_road(c + Vector2(-s * 0.42, 0), c + Vector2(s * 0.42, 0), s * 0.24)
+			_road(c + Vector2(0, -s * 0.42), c + Vector2(0, s * 0.42), s * 0.24)
+			draw_circle(c, s * 0.2, Palette.ROAD)
+			draw_circle(c, s * 0.1, Color("f2ead8"))
+			draw_circle(c, s * 0.075, Color("6fbf5a"))
+			var first := loop < 0.5
+			var u := (loop if first else loop - 0.5) / 0.5
+			var from := Vector2(-s * 0.4, 0) if first else Vector2(0, s * 0.4)
+			var to := Vector2(0, -s * 0.4) if first else Vector2(s * 0.4, 0)
+			if not first:
+				# (the roads the first pass used are torn up; the ring isn't)
+				for q in [Vector2(-s * 0.32, 0), Vector2(0, -s * 0.32)]:
+					RoadKit.rubble(self, c + q, s * 0.16, 3, _org, _scl)
+			var pos := from.lerp(Vector2.ZERO, u * 2.0) if u < 0.5 else Vector2.ZERO.lerp(to, u * 2.0 - 1.0)
+			var dir := (Vector2.ZERO - from) if u < 0.5 else to
+			_van(c + pos, s * 0.2, dir.angle())
+		"fragile":
+			# A fragile package on top: the next one bounces off it (nothing stacks on glass). Once it's gone,
+			# the next one lands.
+			var under := c + Vector2(0, s * 0.2)
+			var pw := s * 0.34
+			var ph := s * 0.2
+			var first := loop < 0.5
+			var u := (loop if first else loop - 0.5) / 0.5
+			DrawUtil.parcel(self, under + Vector2(0, ph), Vector2(pw, ph), Palette.pkg("blue"), false)
+			if first:
+				DrawUtil.parcel(self, under, Vector2(pw, ph), Palette.pkg(col_name if col_name != "" else "red"), false)
+				PackageBox.draw_fragile(self, under + Vector2(-pw * 0.34, -ph * 0.28), ph * 0.32)
+				# The new one comes down, bounces off, and the cross says no.
+				var drop := minf(u / 0.45, 1.0)
+				var back := clampf((u - 0.45) / 0.3, 0.0, 1.0)
+				var y := lerpf(-s * 0.45, -ph * 1.05, drop) - sin(PI * back) * s * 0.18 - back * s * 0.1
+				DrawUtil.parcel(self, under + Vector2(0, y), Vector2(pw, ph), Palette.pkg("green"), false)
+				if u > 0.45:
+					_tick(under + Vector2(pw * 0.62, -ph * 1.1), s * 0.09, false)
+			else:
+				# Delivered: the glass is gone, and the next one lands where it was.
+				var drop := minf(u / 0.5, 1.0)
+				DrawUtil.parcel(self, under + Vector2(0, lerpf(-s * 0.45, 0.0, drop)), Vector2(pw, ph), Palette.pkg("green"), false)
+				if u > 0.5:
+					_tick(under + Vector2(pw * 0.62, -ph * 0.2), s * 0.09)
 		"wreck":
 			_road(c + Vector2(-s * 0.42, 0), c + Vector2(s * 0.42, 0), s * 0.3)
 			for i in 7:

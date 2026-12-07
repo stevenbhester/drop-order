@@ -35,5 +35,36 @@ func _init() -> void:
 			bad += 1
 		print("%s  %-50s streak %d (wanted %d)" % ["ok  " if ok else "FAIL", c[0], got, c[2]])
 		p.free()
+	# Archive plays (a past day, played late): kept, but they never repair or extend the streak.
+	var late_cases := [
+		# [description, days as [attempts, solved, late] from oldest to today, expected streak today]
+		["a missed day won late doesn't repair it", [[1, true, false], [1, true, true], [1, true, false]], 1],
+		["yesterday won late doesn't extend it", [[1, true, false], [1, true, true], [0, false, false]], 0],
+		["an old day won late leaves today's streak alone", [[1, true, true], [1, true, false], [1, true, false]], 2],
+	]
+	for c in late_cases:
+		var p = load("res://scripts/progress.gd").new()
+		p.volatile = true
+		var days: Array = c[1]
+		var today := 20000
+		for i in days.size():
+			var day := today - (days.size() - 1 - i)
+			for a in days[i][0]:
+				p.daily_attempt(day, days[i][2])
+			if days[i][1]:
+				p.daily_done(day, 30.0, [])
+		var got: int = p.streak(today)
+		var ok: bool = got == c[2]
+		for i in days.size():
+			var r: Dictionary = p.daily_record(today - (days.size() - 1 - i))
+			if days[i][2] and days[i][1]:
+				# A late win: on the record, no streak on it or its badges.
+				ok = ok and r.get("done", false) and r.get("late", false) and int(r.get("streak", -1)) == 0 and not (r.get("badges", []) as Array).has("streak")
+		if p.best_streak > c[2] + 1:
+			ok = false
+		if not ok:
+			bad += 1
+		print("%s  %-50s streak %d (wanted %d)" % ["ok  " if ok else "FAIL", c[0], got, c[2]])
+		p.free()
 	print("daily test: %s" % ("all ok" if bad == 0 else "%d FAILED" % bad))
 	quit(1 if bad > 0 else 0)

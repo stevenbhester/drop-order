@@ -1,11 +1,11 @@
 {
-	"build": 34,
-	"name": "Park & Ride",
+	"build": 38,
+	"name": "The Extra Mile",
 	"notes": [
-		"Parking lockers! Stop beside a P and tap it to stash your top package. Swing back later and tap again to grab it. Jobs 55 to 83 are brand new to go with them.",
-		"Every ride has its own swagger: Zoom! with Zero, Dive in! with the shark, Hop in! with Violet's Tower. Win, and the camera pushes in on the celebration.",
-		"No more guessing who gets the package: two houses of one colour never share a stop, and neither do a pickup and a house of its colour. And the van pulls up to the curb, so every package lands right where it belongs."
+		"Fragile packages replace the two-tone ones. While a fragile package is on top, nothing gets loaded on it: pickups stay shut and lockers won't give back.",
+		"Duplex Heights is now Glassworks (jobs 134 to 144). Every job that had two-tone packages is brand new.",
+		"Daily archive: play the dailies you missed, or look back at how you did. They don't count toward your streak."
 	],
-	"ready_at": 1795038455,
-	"version": "0.7a"
+	"ready_at": 1796620981,
+	"version": "0.7b"
 }

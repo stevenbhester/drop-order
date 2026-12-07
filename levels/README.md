@@ -1,6 +1,6 @@
 # Level format
 
-Levels 1–100 are made by the level engine (`tools/engine/`): plan in `tools/engine/plan.py`, scores in
+Levels 1–169 are made by the level engine (`tools/engine/`): plan in `tools/engine/plan.py`, scores in
 `design/level_scores.md`. See `design/level_engine.md` before editing them by hand; a hand edit is fine,
 but score it after (`python3 tools/engine/lv.py levels/levels.json | build/lm score`). `og.json` is the
 pre-engine set, kept as the OG 100 easter egg: it isn't validated or tested.
@@ -46,6 +46,13 @@ so rows can be aligned when some tokens are two characters). Every row needs the
 | `L` | Parking locker: nothing happens on arrival. Stopped beside it, the player taps it: empty, it keeps the top package; keeping one, it gives it back on top (then deliveries happen there as on arriving). The solvers treat a tap as a move of its own, at most once per stop, written in routes as the same tile twice. Holds one. Doesn't count in the colour totals. Needs two roads beside it, and no road tile may touch two lockers |
 | `w`, `w2`, ... | Old-style parcel locker (the OG levels only): takes whatever package is on top (that many), for good. Colour totals: every colour still needs enough packages, and the lockers take the spare ones |
 | `c2`, `c3`, ... | Roadworks (road): closed until that many packages have been delivered |
+| `%` | Tipper (road, jobs after 100): turns the whole load upside down when the van drives onto it. No building may touch it |
+| `m1`, `m2`, ... | Weigh bridge (road, jobs after 100): can only be entered with that many packages aboard, or fewer. On a straight piece of road |
+| `x` | Torn-up road (jobs after 100): wrecked before the van got there. Driving onto it takes a bash of the tire armor, like driving onto road already driven |
+| `()` | Roundabout (road, jobs after 100): never tears up, so it can be driven any number of times (the roads into it still break), though never by driving one tile out of it and straight back in. A junction of three roads or more; no building, bridge or other roundabout may touch it |
+| `R!`, `B!`, ... | Fragile pickup (jobs after 100): holds one fragile package. In `stack`, a fragile package is its colour with a `!` (`"red!"` or `"r!"`). While a fragile package is on top, nothing can be loaded on it: pickups the van passes stay shut (they keep their stock for later), and a parking locker won't hand its package back (it will take the fragile one). Fragile packages are delivered like any other of their colour |
+
+**Tire armor** is a level key, not a token: `"armor": 1` gives the van one bash per job (it may drive once onto torn-up road: `x`, or road it has already driven; never straight back onto the tile it just left, so no U-turns). Every job from 101 on has it; no job before does. The pieces marked "jobs after 100" are made by the level engine like everything else (`tools/engine/plan.py`, `T2`) and are also on the Test track (`levels/lab.json`, Options > Testers > Test track), where they were first tried.
 
 The loader rejects levels where:
 - a house or shop touches no road, touches a bridge or hub, or touches the `S` tile (the van

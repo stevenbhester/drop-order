@@ -3,98 +3,102 @@
     {
       "title": "Pancake Stack",
       "hint": "Breakfast in order: the top one goes first.",
-      "spice": 1,
+      "spice": 3,
       "no_revisit": true,
       "map": [
-        "# # # g #",
-        "# r # # #",
-        "# . S . #",
-        "# # # # #",
-        "# b # r #",
-        "# # # . #",
-        "b g # # #"
+        "# # # # S #",
+        ". # g # . #",
+        ". # # # # #",
+        "r # . # g #",
+        "r # # # # #",
+        "# # g # r #",
+        "b # # # # #"
       ],
-      "stack": ["blue", "green", "red", "blue", "red", "green"]
+      "stack": ["green", "blue", "red", "red", "green", "red", "green"]
     },
     {
       "title": "Lost Mittens",
       "hint": "One-way streets, two cold hands.",
-      "spice": 1,
+      "spice": 3,
       "no_revisit": true,
       "map": [
+        "# # S # # #",
+        "# . . # g #",
+        "# . . # # #",
+        "# # # # b #",
+        "# g b # # #",
+        "# . . # g v",
         "# # # # # #",
-        "# r . # g #",
-        "# # # # # #",
-        "# g r # . S",
-        "# # # # < #",
-        "b . # . g ."
+        "# . # b r #"
       ],
-      "stack": ["green", "blue", "red", "green", "red", "green"]
+      "stack": ["blue", "red", "green", "blue", "green", "blue", "green"]
     },
     {
       "title": "Snow Day",
       "hint": "The roads are clear. Is your plan?",
-      "spice": 2,
+      "spice": 4,
       "no_revisit": true,
       "map": [
-        ". b r # . #",
-        "# # # # # #",
-        "# . # r # .",
-        "# # # g # .",
-        "# . # # # r",
-        "# . # b # #",
-        "S # # # # ."
+        ". . . . # . #",
+        "# r # # # # #",
+        "# . . . S . #",
+        "# # # # # # #",
+        "# r # g # r #",
+        "# # # # # # #",
+        "# g # b . g #",
+        "# # # # # # #"
       ],
-      "stack": ["red", "blue", "red", "green", "red", "blue"]
+      "stack": ["red", "blue", "green", "red", "green", "green", "red"]
     },
     {
       "title": "Two Doors Down",
       "hint": "Small map. Big ideas. Watch what you pass.",
-      "spice": 2,
+      "spice": 3,
       "no_revisit": true,
       "map": [
-        "# # # S #",
-        "# g # . #",
-        "# r # . #",
-        "# # # # #",
-        "# g # r #",
-        "# b # g #",
-        "# # # # #"
+        "# # # # # #",
+        "# r g # r #",
+        "# # # # # #",
+        "# b r # g #",
+        "# # # # . #",
+        "# . g # . #",
+        "S # # # # #"
       ],
-      "stack": ["green", "green", "red", "blue", "green", "red"]
+      "stack": ["green", "red", "blue", "green", "green", "red", "red"]
     },
     {
       "title": "Sock Drawer",
       "hint": "The spinner swaps your top two. Pair them up.",
-      "spice": 3,
+      "spice": 4,
       "no_revisit": true,
       "map": [
-        ". # # S . #",
-        ". # . # # #",
-        ". # # # b #",
-        "# # g # r #",
-        "b # # # # @",
-        "r # . # g #",
-        "# # # @ # #"
+        "b # # # # # #",
+        ". # g # b # g",
+        ". # # @ # # #",
+        ". # . # r # .",
+        "# # # # # # .",
+        "# g b # . # .",
+        "# # # @ S # #"
       ],
-      "stack": ["green", "blue", "green", "red", "red", "blue"]
+      "stack": ["green", "red", "blue", "blue", "green", "green", "blue"]
     },
     {
       "title": "Library Run",
       "hint": "Return the books, then park back at the depot.",
-      "spice": 2,
+      "spice": 4,
       "return": true,
       "no_revisit": true,
       "map": [
-        "# S # # #",
-        "# . # r #",
-        "# b # # #",
-        "# # # b #",
-        "# g # r #",
-        "# # # # #",
-        "r . . . #"
+        "r # # # # # #",
+        ". # g # . g #",
+        "# # # # # # #",
+        "b # . b # r #",
+        ". # # # # # #",
+        ". # . . # b #",
+        ". # # S # # #",
+        ". . . . # . #"
       ],
-      "stack": ["red", "blue", "red", "green", "red", "blue"]
+      "stack": ["blue", "blue", "red", "green", "green", "red", "blue"]
     },
     {
       "title": "Night Market",
@@ -102,146 +106,145 @@
       "spice": 3,
       "no_revisit": true,
       "map": [
-        "# # # S # #",
-        "# r # . . #",
-        "# # # # # #",
-        "# . b # r #",
-        "# . r # # #",
-        "# # # # b #",
-        "B b g # # #"
+        "B # # # # #",
+        "# # b # g #",
+        "g # # # # #",
+        "# # r # . S",
+        "B # # # # #",
+        "b # g # b #",
+        "# # # # # #"
       ],
-      "stack": ["blue", "green", "red", "red", "blue", "red"]
+      "stack": ["green", "green", "red", "blue", "green"]
     },
     {
       "title": "Switchbacks",
       "hint": "The first turn decides the last one.",
-      "spice": 3,
+      "spice": 4,
       "no_revisit": true,
       "map": [
-        "# # # # # .",
-        "# b r # . #",
-        "# # # # # #",
-        "# r # g r #",
-        "# # # # # #",
-        "# b b # . #",
-        "# . . # . S",
-        "# # # # # #"
+        "# # S # # # #",
+        "# . # r # g #",
+        "# # # # # # #",
+        "# r # b r . #",
+        "# # # # # # #",
+        ". # g . . # b",
+        ". # # # # # ."
       ],
-      "stack": ["blue", "red", "red", "red", "green", "blue", "blue"]
+      "stack": ["blue", "green", "red", "red", "blue", "green", "red"]
     },
     {
       "title": "Pothole Patrol",
       "hint": "Mind the holes you leave behind.",
-      "spice": 1,
+      "spice": 3,
       "no_revisit": true,
       "map": [
-        ". g . . #",
-        "# # # # S",
-        "# r # b #",
-        "# # # # #",
-        "# g # . #",
-        "# g # r #",
-        "# # # # #"
+        ". . . . . # .",
+        "# # # # # # #",
+        "# . # g # b #",
+        "# g # . # g #",
+        "# # # # # # #",
+        "# b r b # . #",
+        "S # # # # # #"
       ],
-      "stack": ["green", "blue", "green", "red", "green", "red"]
+      "stack": ["blue", "green", "red", "blue", "green", "blue", "green"]
     },
     {
       "title": "Bakery Dash",
       "hint": "Pick up the buns on the way. They land on top.",
-      "spice": 2,
+      "spice": 3,
       "no_revisit": true,
       "map": [
-        "r b G . .",
-        "# # # # #",
-        "# g # r #",
-        "# # # # #",
-        "S . # g #",
-        "# . # r #",
-        "# # # # #"
+        "# # # # # #",
+        "# r r # B #",
+        "# # # # # #",
+        "# b b # R b",
+        "# # # # # #",
+        "# g r # . S",
+        "# # # # # #"
       ],
-      "stack": ["blue", "red", "red", "green", "red"]
+      "stack": ["red", "blue", "red", "green", "blue"]
     },
     {
       "title": "Rubber Ducks",
       "hint": "Somebody ordered a lot of ducks.",
-      "spice": 3,
+      "spice": 4,
       "no_revisit": true,
       "map": [
-        "g2 #  #  #  #  #",
-        ".  #  r2 #  g2 #",
-        ".  #  r2 #  #  #",
-        ".  #  #  #  b  #",
-        "b  #  .  S  #  #",
-        "#  #  #  #  .  #",
-        "#  .  .  #  #  #"
+        "b  #  r  #  .  #  .",
+        "#  #  #  #  #  #  #",
+        "#  g3 #  b  #  .  #",
+        "#  #  #  #  #  S  #",
+        "#  b  #  g  #  .  #",
+        "#  #  #  #  #  #  #",
+        ".  .  .  .  .  b  #"
       ],
-      "stack": ["red", "blue", "red", "green", "green", "red", "red", "green", "green", "blue"]
+      "stack": ["green", "red", "green", "blue", "green", "blue", "blue", "green", "blue"]
     },
     {
       "title": "Red Tape",
       "hint": "A coloured gate opens for its colour on top.",
-      "spice": 3,
+      "spice": 4,
       "no_revisit": true,
       "map": [
-        ".  .  #  #  #  #",
-        ".  .  #  .  .  S",
-        "#  =b #  #  #  #",
-        "#  b  g  #  b  #",
-        "#  #  #  #  #  #",
-        ".  .  #  r  r  #",
-        ".  b  #  #  =g #",
-        ".  #  #  g  .  ."
+        "#  #  S  #  #  #  #",
+        "#  b  #  g  #  b  =b",
+        "#  #  #  b  #  #  #",
+        "#  .  #  .  #  r  #",
+        "#  #  #  #  #  .  #",
+        "#  r  #  .  #  r  #",
+        "#  #  #  #  #  =r #",
+        ".  .  #  .  #  .  ."
       ],
-      "stack": ["red", "blue", "green", "red", "blue", "green", "blue"]
+      "stack": ["green", "red", "blue", "blue", "red", "red", "blue"]
     },
     {
       "title": "Rainy Tuesday",
       "hint": "Short trip. Mind the puddles.",
-      "spice": 1,
+      "spice": 3,
       "no_revisit": true,
       "map": [
-        "# # # # #",
-        "# . # . S",
-        "# r # # #",
-        "# # # b #",
-        "# b # r #",
-        "# # # # #",
-        "b # g . #"
+        "r # # # # #",
+        "# # g # b #",
+        "b # # # # #",
+        "r # . # . #",
+        "# # # # S #",
+        "# b # g # .",
+        "# # # # # #"
       ],
-      "stack": ["blue", "red", "green", "blue", "blue", "red"]
+      "stack": ["green", "red", "blue", "red", "blue", "green", "blue"]
     },
     {
       "title": "Birthday Rush",
       "hint": "Some houses want two. Party logistics!",
-      "spice": 3,
+      "spice": 4,
       "no_revisit": true,
       "map": [
-        "#  #  #  #  #  #",
-        ".  #  .  S  .  #",
-        "#  #  #  #  r  #",
-        "#  .  b  #  #  #",
-        "#  #  #  #  g3 #",
-        "#  b  r  #  b  #",
-        "#  #  #  #  #  #",
-        ".  g  .  .  #  ."
+        "b  #  .  #  .  #  r",
+        "#  #  #  #  #  #  #",
+        "#  r2 #  .  #  b  #",
+        "#  #  #  S  #  #  #",
+        "#  b3 #  .  #  .  #",
+        "#  g2 #  .  #  r  #",
+        "#  #  #  #  #  #  #"
       ],
-      "stack": ["blue", "blue", "green", "green", "green", "blue", "red", "green", "red"]
+      "stack": ["blue", "blue", "green", "green", "blue", "blue", "red", "red", "red", "blue", "red"]
     },
     {
       "title": "Llama Drama",
       "hint": "Arrows know best. Usually.",
-      "spice": 2,
+      "spice": 4,
       "no_revisit": true,
       "map": [
-        "S # # # # #",
-        "# . # r . #",
-        "# # # # # #",
-        "# g . # r #",
-        "# # # # # #",
-        "# r . g b #",
-        "# # # < # #"
+        "# # # # S # #",
+        "# r # b # . #",
+        "# # v r # g #",
+        "# . # # # # #",
+        "# b # g # . #",
+        "# . # # # # #",
+        "# . # b # . #",
+        "# # # # # . #"
       ],
-      "stack": ["blue", "red", "green", "red", "red", "green"]
+      "stack": ["blue", "red", "red", "blue", "blue", "green", "green"]
     },
     {
       "title": "The Big Map",
@@ -249,145 +252,147 @@
       "spice": 3,
       "no_revisit": true,
       "map": [
+        "# # # # # g",
+        "# r b r # .",
         "# # # # # #",
-        ". # r # b #",
-        "# # # # . #",
-        ". # b # g #",
-        "g # # # # #",
-        ". S . # r #",
-        ". # # # # #",
-        ". . . g # ."
+        "# g # b # .",
+        "# # # # # #",
+        "# b # . # .",
+        "# # # S # #"
       ],
-      "stack": ["blue", "red", "green", "blue", "red", "green", "green"]
+      "stack": ["blue", "green", "red", "red", "blue", "green", "blue"]
     },
     {
       "title": "Lunchbox Shuffle",
       "hint": "Packed in the wrong order. Naturally.",
-      "spice": 2,
+      "spice": 4,
       "no_revisit": true,
       "map": [
-        "# # # # # .",
-        "# g # r # g",
-        "# # # # # .",
-        "# b # . S .",
-        "# g # # # #",
-        "# g . . # .",
-        "# # # # # ."
+        "# # # # # # #",
+        "# r b # . # r",
+        "# # # # # # #",
+        "# . . # g b #",
+        "# S # # # # #",
+        "# . . # r # g",
+        "# # # # # # #"
       ],
-      "stack": ["green", "red", "green", "blue", "green", "green"]
+      "stack": ["blue", "green", "red", "green", "red", "blue", "red"]
     },
     {
       "title": "Kite Festival",
       "hint": "Over the bridge and round again. Strings attached.",
-      "spice": 2,
+      "spice": 4,
       "no_revisit": true,
       "map": [
-        "# # # b .",
-        "# g # b r",
-        "# # + # #",
-        "# r # . #",
-        "# # # # #",
-        "# . # r #",
-        "# S # # #"
+        "# # # # # # #",
+        "# r # g # . #",
+        "# . # # # g #",
+        "# b # . # # #",
+        "# # + # # b #",
+        "S . # r # . #",
+        "# # # # # # #",
+        "# . # g . . #"
       ],
-      "stack": ["blue", "green", "red", "red", "blue", "red"]
+      "stack": ["green", "red", "blue", "blue", "red", "green", "green"]
     },
     {
       "title": "Hot Cocoa Run",
       "hint": "Warm cup, cold one-way streets.",
-      "spice": 2,
+      "spice": 3,
       "no_revisit": true,
       "map": [
-        "# # # . # .",
-        "# b # r # .",
-        "# # # # # <",
-        "# . S . b #",
-        "# # # # # #",
-        "g # b # . g",
-        ". # # # . ."
+        ". # # # # #",
+        "g # r # b #",
+        "# < # # # #",
+        "# . # . # g",
+        "# # # S # r",
+        "# r # . # #",
+        "# # # # # g"
       ],
-      "stack": ["green", "blue", "red", "blue", "green", "blue"]
+      "stack": ["blue", "green", "red", "green", "red", "green", "red"]
     },
     {
       "title": "Cul-de-Sac",
       "hint": "Not every street goes somewhere.",
-      "spice": 2,
+      "spice": 4,
       "no_revisit": true,
       "map": [
-        "# # S # #",
-        "# . # g #",
-        "# . # # #",
-        "# # # b #",
-        "# . # r #",
-        "# # # # #",
-        "# g b . b"
+        "# # # # # # #",
+        "# g # . S . #",
+        "# # # # # # #",
+        "# . # g # . g",
+        "# # # # # r .",
+        "# r g . # # #",
+        "# # # # # b ."
       ],
-      "stack": ["blue", "green", "blue", "red", "blue", "green"]
+      "stack": ["green", "blue", "red", "red", "green", "green", "green"]
     },
     {
       "title": "Moving Day",
       "hint": "Everything out, then back to the depot.",
-      "spice": 2,
+      "spice": 4,
       "return": true,
       "no_revisit": true,
       "map": [
-        "b # # # # #",
-        ". # r . r #",
-        ". # # # # #",
-        "# # . S . #",
-        "b # # # # #",
-        ". # r # g #",
-        "# # # # # #"
+        "# . . . r # .",
+        "# # # # # # #",
+        "# b # . # g #",
+        "# # # r # # #",
+        "# r # . # b #",
+        "# # # # S # #",
+        "# g # . . . #",
+        "# # # # # # #"
       ],
-      "stack": ["green", "red", "blue", "red", "blue", "red"]
+      "stack": ["red", "red", "blue", "green", "blue", "red", "green"]
     },
     {
       "title": "Garden Gnomes",
       "hint": "They're watching. Deliver anyway.",
-      "spice": 1,
+      "spice": 3,
       "no_revisit": true,
       "map": [
-        "# # # # # #",
-        "# r # b . #",
-        "# g # # # #",
-        "# # # r g #",
-        "# . # r . #",
-        "# S # # # #"
+        "# # # # # r",
+        "# . r b # g",
+        "# # # # # b",
+        "# b # . # #",
+        "# # # # # .",
+        "# . # r # .",
+        "# # S # # #"
       ],
-      "stack": ["green", "red", "red", "green", "blue", "red"]
+      "stack": ["red", "blue", "green", "blue", "red", "blue", "red"]
     },
     {
       "title": "Science Fair",
       "hint": "Coloured gates. Bring the right project.",
-      "spice": 3,
+      "spice": 4,
       "no_revisit": true,
       "map": [
-        "r  #  =r #  b  #",
-        "#  #  r  #  #  #",
-        "#  .  .  #  g  #",
-        "#  .  r  #  .  #",
-        "#  #  #  #  S  #",
-        "g  =g b  #  .  #",
-        "#  #  #  #  #  #"
+        "#  #  #  #  #  #  #",
+        "=g g  #  .  S  .  #",
+        "#  r  #  #  #  #  #",
+        "#  b  #  .  #  g  g",
+        "#  #  #  #  #  #  #",
+        ".  #  g  #  b  #  .",
+        "#  #  =b #  #  #  ."
       ],
-      "stack": ["red", "green", "blue", "red", "red", "green", "blue"]
+      "stack": ["red", "green", "blue", "green", "blue", "green", "green"]
     },
     {
       "title": "Sort It Out",
       "hint": "One spinner. Use it at the right moment.",
-      "spice": 3,
+      "spice": 4,
       "no_revisit": true,
       "map": [
-        "# # . . . #",
-        ". S # # # #",
-        "# # . # g #",
-        ". # # # # @",
-        "g # . # r #",
-        "g # # # b #",
-        "# # . # b #",
-        ". # # @ # #"
+        "# S # @ # # #",
+        ". # . # g b #",
+        "# # # # # # #",
+        ". # g # r g #",
+        ". # # # # # @",
+        ". # r # . . #",
+        ". # # # # # #",
+        "# # . r . # ."
       ],
-      "stack": ["blue", "green", "blue", "red", "green", "green"]
+      "stack": ["blue", "red", "green", "green", "green", "red", "red"]
     },
     {
       "title": "Fridge Raid",
@@ -395,46 +400,49 @@
       "spice": 3,
       "no_revisit": true,
       "map": [
-        "# . r b # R",
+        "S # # # # #",
+        "# g . # . #",
         "# # # # # #",
-        "# . g # b #",
-        "# . g # # #",
-        "# # # # G #",
-        "# . r # g #",
-        "# S # # # #"
+        "# r G # r #",
+        "# # g # # #",
+        "# b r # g #",
+        "# # # # # #"
       ],
-      "stack": ["green", "blue", "blue", "green", "red"]
+      "stack": ["red", "blue", "red", "green", "green", "red"]
     },
     {
       "title": "Laundry Day",
       "hint": "Fold it right the first time.",
-      "spice": 1,
+      "spice": 3,
       "no_revisit": true,
       "map": [
-        "# # # # # S",
-        ". # . # g #",
-        "b # # # # #",
-        ". # r # b #",
-        "# # r # . #",
-        "b # # # # #"
+        ". # b r # .",
+        "# # # # # #",
+        "# . # g b #",
+        "# S # # # #",
+        "# . # b . #",
+        "# # # # # #",
+        "# g # . g #",
+        "# # # # # #"
       ],
-      "stack": ["blue", "green", "red", "blue", "red", "blue"]
+      "stack": ["blue", "green", "red", "blue", "blue", "green", "green"]
     },
     {
       "title": "Pet Parade",
       "hint": "Over the bridge. Wave at the dogs.",
-      "spice": 3,
+      "spice": 4,
       "no_revisit": true,
       "map": [
-        "# # # # g .",
-        "# . g # r .",
-        "# # # + # #",
-        "b # r # . #",
-        "# # # # S #",
-        "# g # r . #",
-        "# # # # # #"
+        "# # # S # # #",
+        "# . # . # b #",
+        "# . # # # # #",
+        "# . # . # g #",
+        "# g # # + # #",
+        "# . # b # . r",
+        "# # # # # # #",
+        ". b # . g . ."
       ],
-      "stack": ["green", "red", "red", "green", "blue", "red", "green"]
+      "stack": ["green", "red", "blue", "green", "blue", "green", "blue"]
     },
     {
       "title": "The Scenic Route",
@@ -442,98 +450,98 @@
       "spice": 3,
       "no_revisit": true,
       "map": [
-        "# # # # # #",
-        "# . . b # r",
-        "# . # # # .",
-        "# # # r # #",
-        "# . # # # b",
-        "# # # . # b",
-        "# g # r # #",
-        "S # # # # ."
+        "# # # # # r",
+        "# g # b # .",
+        "# # # # # .",
+        "# . # g # r",
+        "# S # # # #",
+        "# . b # g #",
+        "# # # # # #"
       ],
-      "stack": ["red", "blue", "blue", "red", "blue", "red", "green"]
+      "stack": ["blue", "red", "red", "green", "green", "blue", "green"]
     },
     {
       "title": "Cheese Wheel",
       "hint": "A whole wheel for one house.",
-      "spice": 2,
+      "spice": 4,
       "no_revisit": true,
       "map": [
-        ".  .  #  g  b  .",
-        "#  #  #  #  #  #",
-        ".  #  r2 #  g  #",
-        "#  #  .  #  .  #",
-        "b  #  #  #  #  #",
-        "#  #  g2 #  .  #",
-        ".  #  #  #  #  S"
+        "#  S  #  #  #  #  #",
+        ".  #  .  .  #  .  #",
+        "#  #  #  #  #  #  #",
+        "g  #  r  g  #  r2 #",
+        "#  #  #  #  #  #  #",
+        ".  #  g2 b3 #  g2 #",
+        ".  #  #  #  #  #  #"
       ],
-      "stack": ["red", "blue", "green", "green", "red", "green", "blue", "green"]
+      "stack": ["blue", "green", "red", "green", "green", "green", "blue", "blue", "green", "green", "red", "red"]
     },
     {
       "title": "Owl Post",
       "hint": "Night delivery. Follow the arrows.",
-      "spice": 2,
+      "spice": 4,
       "no_revisit": true,
       "map": [
-        "# # < # #",
-        "# b # g #",
-        "# # # b #",
-        "# r # . S",
-        "# # # # #",
-        "# b # g #",
-        "# # # # #"
+        ". # b v . . #",
+        "# # # # # # #",
+        "# r # b # . #",
+        "# . # g # r #",
+        "# S # # # # #",
+        "# . # r # g #",
+        "# # # # # # ^",
+        "# . . # . . ."
       ],
-      "stack": ["blue", "green", "red", "blue", "blue", "green"]
+      "stack": ["blue", "blue", "red", "green", "red", "green", "red"]
     },
     {
       "title": "Garage Sale",
       "hint": "Sell the lot, then back to the depot.",
-      "spice": 2,
+      "spice": 3,
       "return": true,
       "no_revisit": true,
       "map": [
-        "# # # # # S",
-        "# r # g b #",
+        "# # # # # r",
+        "S . # b # .",
         "# # # # # #",
-        "# . # r r #",
-        "# # # # . #",
-        "# g . . . #",
-        "# # # # # #"
+        "# r # g # .",
+        "# # # # # g",
+        "# g # b # #",
+        "# # # # # ."
       ],
-      "stack": ["green", "red", "red", "green", "red", "blue"]
+      "stack": ["green", "red", "blue", "green", "green", "blue", "red"]
     },
     {
       "title": "Short Cut",
       "hint": "There isn't one.",
-      "spice": 2,
+      "spice": 4,
       "no_revisit": true,
       "map": [
-        "# # # g .",
-        "# . # r #",
-        "# b # # #",
-        "# # # g #",
-        "# r # # #",
-        "# . # r #",
-        "# S # # #"
+        "# # # # # # r",
+        "# r . # b # .",
+        "# # # # # # #",
+        "# . S . . # .",
+        "# # # # # # #",
+        "# b # r # g #",
+        "# # # # # # b"
       ],
-      "stack": ["green", "red", "red", "blue", "green", "red"]
+      "stack": ["blue", "blue", "red", "green", "red", "blue", "red"]
     },
     {
       "title": "Postcard Season",
       "hint": "Round trip. Back by teatime.",
-      "spice": 1,
+      "spice": 3,
       "return": true,
       "no_revisit": true,
       "map": [
-        ". . g . #",
-        "# # # # #",
-        "# . # g #",
-        "# # # # #",
-        "# b # r #",
-        "# b # # #",
-        "S # # g #"
+        "# # # # # # #",
+        "# . # b r b #",
+        "# g # # # # #",
+        "# g # . S . #",
+        "# # # # # # #",
+        "r # b . # . #",
+        ". # # # # # #"
       ],
-      "stack": ["green", "blue", "red", "green", "green", "blue"]
+      "stack": ["blue", "blue", "red", "green", "green", "red", "blue"]
     },
     {
       "title": "Bubble Wrap",
@@ -555,35 +563,35 @@
     {
       "title": "Tooth Fairy",
       "hint": "Pick up the coins. Leave no trace.",
-      "spice": 2,
+      "spice": 4,
       "no_revisit": true,
       "map": [
-        "# # # # # #",
-        "# r # . S .",
-        "# # # # # #",
-        "# b # . # R",
-        "# # # r # .",
-        "# g # # # g",
-        ". . # g # #"
+        "# # # # # # #",
+        "G # . g # b #",
+        "r # # # # # #",
+        ". # g # b r #",
+        "R # # # # # #",
+        "r # . # . . S",
+        "# # # # # # #"
       ],
-      "stack": ["green", "green", "green", "blue", "red"]
+      "stack": ["red", "blue", "green", "blue", "red"]
     },
     {
       "title": "Toll Booth",
       "hint": "Pay in the right colour.",
-      "spice": 3,
+      "spice": 4,
       "no_revisit": true,
       "map": [
-        "#  =b #  #  #  .",
-        "#  .  #  b  #  #",
-        "#  b  #  #  #  r",
-        "#  g  #  r  #  g",
-        "#  r  #  #  #  .",
-        "S  #  #  .  #  #",
-        "#  .  #  .  #  .",
-        "#  =r #  #  #  ."
+        "#  #  #  #  =r #  #",
+        "#  r  #  b  r  g  #",
+        "#  #  #  #  #  .  #",
+        "#  .  #  .  #  .  #",
+        "#  S  #  #  #  b  #",
+        "#  .  #  b  #  .  #",
+        "#  .  #  r  #  #  #",
+        "#  #  #  #  #  .  #"
       ],
-      "stack": ["red", "green", "blue", "blue", "red", "green", "red"]
+      "stack": ["green", "red", "blue", "red", "blue", "blue", "red"]
     },
     {
       "title": "Thunderstorm",
@@ -591,32 +599,544 @@
       "spice": 3,
       "no_revisit": true,
       "map": [
-        "# r > # # #",
-        "# . # . # b",
-        "# S # # # g",
-        "# . # b # .",
-        "# # # # # #",
-        "# b # g r #",
-        "# # # # < #"
+        "g # # # # #",
+        "# # r # . #",
+        ". # # # S #",
+        "r # b v . #",
+        "# # # # g #",
+        "# g r # . #",
+        "# # # # # #"
       ],
-      "stack": ["red", "blue", "green", "red", "blue", "green", "blue"]
+      "stack": ["green", "blue", "red", "red", "green", "green", "red"]
     },
     {
       "title": "Ring Road",
       "hint": "Round and round. Once.",
-      "spice": 3,
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "# # # # # # #",
+        ". # r # g g #",
+        ". # # # # # #",
+        "b # . # b r #",
+        "# # # # # # #",
+        ". # r # . . S",
+        ". # # # # # #"
+      ],
+      "stack": ["green", "blue", "red", "green", "red", "blue", "red"]
+    },
+    {
+      "title": "Pinata Party",
+      "hint": "Big orders behind coloured gates. Swing carefully.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "#  #  #  #  #  =b #  .",
+        "#  g  g2 #  y  r  #  #",
+        "#  #  #  #  #  #  #  .",
+        "#  y  .  #  .  .  #  #",
+        "#  #  #  #  #  =y #  y",
+        "S  .  #  g  #  y  #  .",
+        "#  #  #  #  #  #  #  #"
+      ],
+      "stack": ["red", "yellow", "green", "green", "green", "yellow", "yellow", "yellow", "green"]
+    },
+    {
+      "title": "Ferry Crossing",
+      "hint": "One bridge, and cargo waiting on the far side.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "S # # # # .",
+        "# . # g # .",
+        "# # # # # G",
+        "# r # b # R",
+        "# # + # # #",
+        "# b # . g #",
+        "# g # r # #",
+        "# # # # # ."
+      ],
+      "stack": ["red", "green", "blue", "blue", "green"]
+    },
+    {
+      "title": "Double Booked",
+      "hint": "Everyone ordered twice. Nobody said when.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "#  #  #  #  #  #  #",
+        "#  .  #  r3 #  .  #",
+        "#  y3 #  #  #  g3 #",
+        "#  .  .  g  #  #  #",
+        "#  #  #  #  #  r  #",
+        "#  g  #  .  #  .  #",
+        "#  #  #  S  #  #  #"
+      ],
+      "stack": ["red", "green", "yellow", "yellow", "red", "yellow", "green", "red", "green", "green", "red", "green"]
+    },
+    {
+      "title": "Customs Check",
+      "hint": "Pick it up, then get it past the gate.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "#  #  #  #  #  #  .  .",
+        "#  B  #  r  b  #  #  #",
+        "#  #  #  #  #  #  y  =r",
+        "#  .  S  .  r  #  #  #",
+        "#  #  #  #  #  #  b  #",
+        "#  b  #  Y  y  #  r  .",
+        "#  #  #  =r #  #  .  ."
+      ],
+      "stack": ["blue", "red", "red", "yellow", "red", "blue"]
+    },
+    {
+      "title": "Merry-Go-Round",
+      "hint": "Spin the top two. Some houses want seconds.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "#  #  #  #  #  #  #",
+        "#  r3 .  y2 b  g  #",
+        "#  #  #  #  #  #  #",
+        "#  g2 #  r  #  .  #",
+        "#  #  #  #  #  @  #",
+        "#  .  S  .  @  .  #",
+        "#  #  #  #  #  #  #",
+        "#  .  .  #  g  r  #"
+      ],
+      "stack": ["red", "red", "red", "yellow", "blue", "green", "yellow", "green", "red", "green", "red", "green"]
+    },
+    {
+      "title": "Milk Round",
+      "hint": "Collect, deliver, and home to the depot.",
+      "spice": 4,
+      "return": true,
+      "no_revisit": true,
+      "map": [
+        "# # # # # # .",
+        "# G # r g # #",
+        "# # # # # # b",
+        "# . g # b # .",
+        "# # # # # # #",
+        "S . b # r # .",
+        "# # # # # # ."
+      ],
+      "stack": ["blue", "red", "blue", "green", "red", "blue"]
+    },
+    {
+      "title": "Drawbridge",
+      "hint": "A bridge and a gate. Only one of them is patient.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "#  #  #  #  #  #  #  #",
+        "#  g  b  b  #  y  #  .",
+        "#  #  #  #  +  #  #  g",
+        "#  .  =g .  #  b  #  #",
+        "S  #  #  #  #  #  #  .",
+        "#  .  #  r  #  g  #  .",
+        "#  #  #  #  #  #  #  ."
+      ],
+      "stack": ["green", "blue", "yellow", "blue", "green", "blue", "green", "red"]
+    },
+    {
+      "title": "Bulk Order",
+      "hint": "Pickups on top of big orders. Mind the pile.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        ".  #  y  .  .  r  .",
+        "#  #  #  #  #  #  #",
+        "#  y  #  b  #  .  S",
+        "#  #  #  #  #  #  #",
+        "#  b  #  r3 #  y2 #",
+        "#  .  #  #  #  b2 #",
+        "#  #  #  B  #  #  #",
+        ".  .  #  #  #  Y  ."
+      ],
+      "stack": ["blue", "yellow", "red", "red", "red", "blue", "blue", "yellow", "yellow", "red"]
+    },
+    {
+      "title": "Shuffleboard",
+      "hint": "Two spinners. Count your swaps.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "b # # # # # #",
+        "# # b g # b #",
+        "g # # # # # #",
+        ". # . # r . #",
+        "# # S # # # #",
+        ". # . # . g #",
+        ". # @ # # # @"
+      ],
+      "stack": ["red", "blue", "green", "blue", "green", "green", "blue"]
+    },
+    {
+      "title": "Paper Round",
+      "hint": "Big orders, then back to the depot.",
+      "spice": 4,
+      "return": true,
+      "no_revisit": true,
+      "map": [
+        ".  #  .  .  #  #  #",
+        "#  #  #  #  #  .  #",
+        "#  .  #  g2 g  .  #",
+        "#  r3 #  #  #  #  #",
+        "#  .  #  b  #  .  #",
+        "#  #  #  #  #  .  #",
+        "#  r  #  g2 #  .  #",
+        "#  #  #  #  #  S  #"
+      ],
+      "stack": ["blue", "green", "green", "red", "red", "green", "red", "red", "green", "green"]
+    },
+    {
+      "title": "Lock and Key",
+      "hint": "Every gate wants its colour on top.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "#  =g #  #  #  #  #",
+        "#  g  #  .  #  r  #",
+        "#  #  #  #  #  #  #",
+        "=b r  #  g  #  y  #",
+        "#  #  #  #  #  #  #",
+        "g  .  #  r  #  .  #",
+        "#  .  S  #  #  #  #",
+        "#  #  #  .  y  .  ."
+      ],
+      "stack": ["green", "red", "green", "red", "green", "red", "yellow", "yellow"]
+    },
+    {
+      "title": "Flyover",
+      "hint": "Over the bridge with a heavy load.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "#  #  #  g  .  #  g",
+        "#  g2 #  #  #  #  #",
+        "#  #  #  .  #  y2 #",
+        "#  y2 #  g  #  y  #",
+        "#  #  +  #  #  #  #",
+        "#  r  #  .  S  .  #",
+        "#  #  #  #  #  #  #"
+      ],
+      "stack": ["red", "yellow", "green", "yellow", "yellow", "green", "green", "green", "green", "yellow", "yellow"]
+    },
+    {
+      "title": "Spin Cycle",
+      "hint": "A spinner, and pickups that land on top.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "r # . y # g r #",
+        "# # # # # # # #",
+        "# R g # r # y #",
+        "# . G # . @ # #",
+        "# # # # # # . #",
+        "# . . S . # g #",
+        "# # # # # @ # #"
+      ],
+      "stack": ["green", "red", "yellow", "red", "yellow", "green"]
+    },
+    {
+      "title": "Wrong Turn",
+      "hint": "One-way streets into coloured gates.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "#  =b #  #  g  #",
+        "#  b  .  #  #  #",
+        "#  r  b  #  r  v",
+        "#  #  #  #  #  #",
+        "#  .  .  #  b  #",
+        "#  #  #  #  #  #",
+        "#  .  b  #  .  #",
+        "#  #  #  #  S  ^"
+      ],
+      "stack": ["blue", "green", "red", "blue", "red", "blue", "blue"]
+    },
+    {
+      "title": "Potluck",
+      "hint": "Everybody brought too much.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "#  #  #  g  .  .  .",
+        "#  r  #  #  #  #  #",
+        "#  b3 #  r3 #  b2 #",
+        "#  #  #  #  #  #  #",
+        "#  .  S  .  #  r  #",
+        "#  #  #  .  #  b  #",
+        "#  .  #  #  #  #  #"
+      ],
+      "stack": ["blue", "green", "red", "red", "red", "blue", "blue", "red", "blue", "blue", "red", "blue"]
+    },
+    {
+      "title": "Border Run",
+      "hint": "Through the gates and home again.",
+      "spice": 4,
+      "return": true,
+      "no_revisit": true,
+      "map": [
+        "#  #  #  #  #  #  #  #",
+        "#  .  #  .  g  #  r  =y",
+        "S  #  #  #  #  #  #  #",
+        "#  b  #  .  b  #  y  =y",
+        "#  #  #  #  #  #  #  #",
+        "#  .  #  g  .  r  #  b",
+        ".  .  #  #  #  #  #  #"
+      ],
+      "stack": ["blue", "green", "red", "blue", "yellow", "red", "green", "blue"]
+    },
+    {
+      "title": "Stock Take",
+      "hint": "The pickups decide the order. You decide when.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "# # # b # # #",
+        "# . # r # . #",
+        "# b # # # # #",
+        "# R # g # . #",
+        "# # # # # # S",
+        "# y # r # b #",
+        "# # # # # # #",
+        ". g G . . . ."
+      ],
+      "stack": ["blue", "yellow", "red", "blue", "green", "blue"]
+    },
+    {
+      "title": "Twin Bridges",
+      "hint": "Two ways over. One of them is right.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "# # # # S # #",
+        "# r # b # . r",
+        "# # + # # # #",
+        "# . # r # g #",
+        "# . # # # # #",
+        "# g # . # b #",
+        "# # # # # # #"
+      ],
+      "stack": ["red", "green", "blue", "red", "blue", "green", "red"]
+    },
+    {
+      "title": "Rush Hour",
+      "hint": "Big orders down one-way streets.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        ".  .  #  .  g  #  #",
+        "#  #  #  #  #  .  #",
+        "#  b2 #  r3 #  b2 v",
+        "#  #  #  #  #  #  #",
+        "^  .  S  .  #  .  #",
+        "#  #  #  #  #  .  #",
+        "#  r2 #  b  #  #  #",
+        "#  #  #  #  #  b  ."
+      ],
+      "stack": ["green", "blue", "blue", "red", "red", "red", "blue", "blue", "red", "red", "blue", "blue"]
+    },
+    {
+      "title": "Back Alley",
+      "hint": "One-way streets, and a pickup you can't skip.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "g # r # . #",
+        "# # # # # #",
+        "# G # b # .",
+        "# # # # # b",
+        "# . # g # #",
+        "# S # # # r",
+        "# . . b # .",
+        "# # # > # B"
+      ],
+      "stack": ["red", "green", "blue", "blue", "red"]
+    },
+    {
+      "title": "Velvet Rope",
+      "hint": "Big orders, coloured gates. You're not on the list.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "#  #  #  #  #  #  #",
+        "#  r  y  #  g3 r  #",
+        "#  #  #  #  =y #  #",
+        "#  y3 #  r  y  .  #",
+        "#  #  #  #  #  #  #",
+        "=y .  .  #  .  y  #",
+        "#  #  S  #  #  #  #"
+      ],
+      "stack": ["red", "yellow", "yellow", "green", "green", "green", "red", "yellow", "yellow", "red", "yellow", "yellow"]
+    },
+    {
+      "title": "Cat's Cradle",
+      "hint": "No tricks on the road. All of them in the order.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        ". # # # # # # #",
+        "# # g # . # r #",
+        ". # # # . # r #",
+        "g # r # # # # #",
+        ". # b # g # . #",
+        "# # r # # # . #",
+        ". # # # . S # #"
+      ],
+      "stack": ["red", "blue", "green", "green", "red", "green", "red", "red"]
+    },
+    {
+      "title": "Home by Dark",
+      "hint": "Over the bridge, and back to the depot.",
+      "spice": 4,
+      "return": true,
       "no_revisit": true,
       "map": [
         "# # # # # #",
-        "# . # b g #",
-        "# S # # # #",
-        "# . # . . #",
-        "# . # g g #",
-        "# # # # # #",
-        "# b # . # r",
-        "# # # b # ."
+        "# . r # b #",
+        "# # # + # #",
+        "g # . # g #",
+        ". # r # . #",
+        "g # # # S #",
+        "# # b # . #",
+        ". # # # # #"
       ],
-      "stack": ["blue", "green", "red", "green", "green", "blue", "blue"]
+      "stack": ["green", "red", "blue", "green", "red", "green", "blue"]
+    },
+    {
+      "title": "Jumble Sale",
+      "hint": "A spinner and a gate. Sort it, then show it.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "#  #  #  #  #  #  #",
+        "#  .  y  y  #  .  #",
+        "#  #  #  #  #  #  #",
+        "#  b  #  g  #  .  #",
+        "#  =b #  b  #  @  #",
+        "b  y  #  r  #  .  #",
+        "#  #  #  #  @  S  #"
+      ],
+      "stack": ["yellow", "blue", "red", "blue", "green", "blue", "yellow", "yellow"]
+    },
+    {
+      "title": "Leftovers",
+      "hint": "Seconds for everyone, and more waiting at the pickup.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        ".  .  #  .  #  Y  #  .",
+        "#  #  #  #  #  #  #  #",
+        ".  #  y  #  b  #  .  #",
+        ".  #  b  #  #  #  #  #",
+        "g2 #  #  #  y2 #  b  #",
+        "#  #  y2 #  B  #  .  S",
+        "b2 #  #  #  #  #  #  #"
+      ],
+      "stack": ["blue", "yellow", "blue", "green", "green", "yellow", "yellow", "blue", "blue", "yellow"]
+    },
+    {
+      "title": "Swing Bridge",
+      "hint": "A bridge and a spinner. Cross with the right one on top.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "# # # S # # #",
+        "# r # . # . #",
+        "# # @ # # . #",
+        "# b # . # . @",
+        "# y # . # b #",
+        "# # # # + # #",
+        "# r # g # y #",
+        "# # # # # r ."
+      ],
+      "stack": ["yellow", "blue", "green", "blue", "yellow", "red", "red", "red"]
+    },
+    {
+      "title": "Flat Pack",
+      "hint": "Lots of boxes. Some assembly required.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "S  #  #  #  #  #  #",
+        "#  .  #  y2 #  b  #",
+        "#  #  #  #  #  #  #",
+        "#  b  #  .  #  g2 #",
+        "#  #  #  #  #  b  #",
+        ".  y  #  g  #  y  #",
+        ".  #  #  #  #  #  #"
+      ],
+      "stack": ["green", "yellow", "yellow", "green", "blue", "green", "blue", "yellow", "yellow", "blue"]
+    },
+    {
+      "title": "Lost and Found",
+      "hint": "Pick it all up, hand it all out, park at the depot.",
+      "spice": 4,
+      "return": true,
+      "no_revisit": true,
+      "map": [
+        "r # # # # # # #",
+        "# # y g . # . S",
+        "b # # # # # # #",
+        ". # r # . # B #",
+        "# # # # # # G #",
+        ". # b # g # b #",
+        "# # # # # # # #"
+      ],
+      "stack": ["blue", "green", "red", "yellow", "blue", "red"]
+    },
+    {
+      "title": "Passport Control",
+      "hint": "Two gates. Have the right colour ready.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "#  #  #  #  #  #",
+        "=g .  #  g  #  r",
+        "#  r  #  #  #  b",
+        "#  b  #  r  #  .",
+        "#  #  #  #  #  .",
+        "#  .  #  g  #  .",
+        "#  .  #  .  #  .",
+        "#  S  #  #  #  ."
+      ],
+      "stack": ["red", "red", "blue", "green", "blue", "red", "green"]
+    },
+    {
+      "title": "Stampede",
+      "hint": "Big orders on both sides of the bridge.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "#  #  #  #  #  #  #",
+        "#  .  #  .  #  .  S",
+        "#  #  +  #  #  #  #",
+        "#  r2 #  g3 #  r  #",
+        "#  r2 #  #  #  #  #",
+        "#  g  #  y2 .  .  #",
+        "#  #  #  #  #  #  #"
+      ],
+      "stack": ["red", "green", "yellow", "red", "yellow", "green", "red", "red", "green", "green", "red"]
+    },
+    {
+      "title": "The Long Weekend",
+      "hint": "Nothing on the road but road. Good luck.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "# # # # # # # #",
+        ". # b . y # g #",
+        ". # b # # # # #",
+        ". # g # . # y #",
+        "# # # # . # # #",
+        "g # b # . S . #",
+        "# # # # # # # #"
+      ],
+      "stack": ["blue", "yellow", "green", "blue", "green", "blue", "green", "yellow"]
     }
   ]
 }

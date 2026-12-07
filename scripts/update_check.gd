@@ -40,6 +40,8 @@ func _notification(what: int) -> void:
 
 
 func check() -> void:
+	if OS.get_name() == "Android":
+		return          # (latest.json is TestFlight's builds; Android's go through Play, which updates on its own)
 	_checked_at = Time.get_ticks_msec() / 1000.0
 	var url := URL
 	for a in OS.get_cmdline_user_args():

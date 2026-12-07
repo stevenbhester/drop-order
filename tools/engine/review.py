@@ -21,7 +21,8 @@ og = score(os.path.join(ROOT, "levels", "og.json"))
 WHO = ["new player", "regular", "expert"]
 ZONES = [(1, 20, "The Suburbs"), (21, 40, "The City"), (41, 47, "Frostbite Pass"), (48, 54, "Harbour Lights"), (55, 61, "Neon Alley"),
          (62, 68, "Orchard Hills"), (69, 75, "Detour City"), (76, 83, "Thunder Mesa"), (84, 90, "Skyline Summit"), (91, 95, "The Long Haul"),
-         (96, 100, "Death Valley")]
+         (96, 100, "Death Valley"), (101, 111, "Wreckers' Row"), (112, 122, "Tipping Point"), (123, 133, "Rickety Wharf"),
+         (134, 144, "Glassworks"), (145, 156, "Ring Road"), (157, 169, "The Extra Mile")]
 
 def med(xs):
     xs = sorted(xs)

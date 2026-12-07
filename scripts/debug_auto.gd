@@ -343,8 +343,8 @@ func _ready() -> void:
 			notes.append("left=%d" % g.hints_left)
 			var tipped: bool = g._tip != null and is_instance_valid(g._tip) and g._tip.text.contains("last hint")
 			notes.append("tip=%s" % tipped)
-			# Out of hints: the first time, the gas card; going ahead pours a can in: one more hint in the count
-			# (nothing's shown yet), and the next tap uses it.
+			# Out of hints: the first time, the gas card; going ahead pours a can in and the hint it bought is
+			# shown there and then (no second tap). Tapping again just shows it again, free.
 			g._clear_hint()
 			Progress.seen_new.erase(Progress.GAS_HINT_SEEN)
 			var gas0: int = Progress.total_gas()
@@ -356,10 +356,10 @@ func _ready() -> void:
 			if ex:
 				await _click(ex._go)
 				await get_tree().create_timer(1.6).timeout
-			var burned: bool = explained and Progress.total_gas() == gas0 - 1 and Progress.hints == 1 and g.hint_run.is_empty() and not g._busy_modal()
+			var burned: bool = explained and Progress.total_gas() == gas0 - 1 and Progress.hints == 0 and not g.hint_run.is_empty() and not g._busy_modal()
 			g._on_hint_pressed()
 			await get_tree().create_timer(0.3).timeout
-			burned = burned and Progress.hints == 0 and not g.hint_run.is_empty() and not g._hints_free()
+			burned = burned and Progress.total_gas() == gas0 - 1 and Progress.hints == 0 and not g.hint_run.is_empty() and not g._hints_free()
 			notes.append("can_buys_one=%s (%d -> %d)" % [burned, gas0, Progress.total_gas()])
 			# Out of gas too: the ad, which fills the tank; a can of it goes in for the hint that was asked for.
 			g._clear_hint()
@@ -376,20 +376,22 @@ func _ready() -> void:
 			if ad:
 				await _click(ad._skip)
 				await get_tree().create_timer(1.6).timeout
-			var paid: bool = Progress.gas == Progress.MAX_GAS - 1 and Progress.hints == 1 and not g._busy_modal() and not g._hints_free()
-			notes.append("after ad: gas=%d hints=%d modal=%s" % [Progress.gas, Progress.hints, g._busy_modal()])
-			# With none in hand a tap only says "Hold..."; a hold pours a can in.
+			var paid: bool = Progress.gas == Progress.MAX_GAS - 1 and Progress.hints == 0 and not g.hint_run.is_empty() and not g._busy_modal() and not g._hints_free()
+			notes.append("after ad: gas=%d hints=%d shown=%s modal=%s" % [Progress.gas, Progress.hints, not g.hint_run.is_empty(), g._busy_modal()])
+			# With none in hand and nothing showing, ONE TAP buys: the fuel line runs by itself, a can's poured,
+			# and the hint is shown. A second tap straight after spends nothing (it shows the same hint again).
+			g._clear_hint()
 			Progress.hints = 0
 			g._update_undo()
 			var gas1: int = Progress.total_gas()
 			g._on_hint_pressed()
-			await get_tree().create_timer(0.2).timeout
-			var tap_free: bool = Progress.total_gas() == gas1 and Progress.hints == 0 and g.hint_run.is_empty()
-			g._paid_call("hint", g._on_hint_pressed)
-			await get_tree().create_timer(1.4).timeout
-			var hold_costs: bool = Progress.total_gas() == gas1 - 1 and Progress.hints == 1
-			notes.append("next: tap_spends_nothing=%s hold_pours_a_can=%s" % [tap_free, hold_costs])
-			paid = paid and tap_free and hold_costs
+			await get_tree().create_timer(2.4).timeout
+			var tap_buys: bool = Progress.total_gas() == gas1 - 1 and Progress.hints == 0 and not g.hint_run.is_empty()
+			g._on_hint_pressed()
+			await get_tree().create_timer(0.4).timeout
+			var again_free: bool = Progress.total_gas() == gas1 - 1 and Progress.hints == 0
+			notes.append("next: tap_buys_and_shows=%s (%d -> %d) tap_again_free=%s" % [tap_buys, gas1, Progress.total_gas(), again_free])
+			paid = paid and tap_buys and again_free
 			var ok: bool = tipped and playing and burned and paid and notes[0] == "option_keeps=true" and spam_free
 			Progress.auto = true
 			print("AUTOTEST hintad L%d %s: %s" % [g.level.number, "ok" if ok else "FAILED", " ".join(notes)])
@@ -534,11 +536,14 @@ func _ready() -> void:
 			var lied := 0          # said "dead end" where the job can be done
 			var missed := 0        # said "still on" where the full solver finds nothing
 			var unsure := 0
+			var plain := 0         # called it a dead end plain to see (Game._cut_off: free, no solver asked) on the way that works
 			var worst := 0.0
 			for k in range(1, sol.size()):
 				if sol[k] == sol[k - 1]:
 					# A locker stop: use it, and ask from there.
 					Sim.use_locker(g.level, st, sol[k], r.slice(0, r.size() - 1))
+					if g._cut_off_at(r, st):
+						plain += 1
 					var t2 := Time.get_ticks_usec()
 					var after := Solver.can_finish(g.level, r, st)
 					worst = maxf(worst, (Time.get_ticks_usec() - t2) / 1000.0)
@@ -569,6 +574,9 @@ func _ready() -> void:
 						missed += 1
 				Sim.arrive(g.level, st, sol[k], r)
 				r.append(sol[k])
+				# (Boxed in by its own tracks with a bash still in the tire armor is not a dead end.)
+				if g._cut_off_at(r, st):
+					plain += 1
 				var t1 := Time.get_ticks_usec()
 				var on_way := Solver.can_finish(g.level, r, st)
 				worst = maxf(worst, (Time.get_ticks_usec() - t1) / 1000.0)
@@ -577,8 +585,8 @@ func _ready() -> void:
 					lied += 1
 				elif on_way < 0:
 					unsure += 1
-			var notes := ["asked=%d lied=%d missed=%d unsure=%d slowest=%.0fms" % [asked, lied, missed, unsure, worst]]
-			var ok: bool = g.radio_button != null and lied == 0
+			var notes := ["asked=%d lied=%d missed=%d unsure=%d plain_lied=%d slowest=%.0fms" % [asked, lied, missed, unsure, plain, worst]]
+			var ok: bool = g.radio_button != null and lied == 0 and plain == 0
 			if g.radio_button != null and pieces[0].size() >= 2:
 				Progress.radio = 2
 				Progress.gas = 2
@@ -599,7 +607,10 @@ func _ready() -> void:
 				tank_ok = tank_ok and (g._radio_plain() or Progress.radio == Progress.RADIO_PER_CAN - 1)
 				notes.append("at_start_free=%s calls_counted=%s can_buys_calls=%s" % [start_ok, free_ok, tank_ok])
 				ok = ok and start_ok and free_ok and tank_ok
-				# (The rest of the way, so the run ends on a win like the others.)
+				# (The rest of the way, so the run ends on a win like the others. A slow answer makes one long
+				# frame: let it pass first, or a locker tap straight after reads as a hold on the locker.)
+				for f in 3:
+					await get_tree().process_frame
 				if pieces[0].size() >= 3:
 					await _drag(pieces[0].slice(1))
 				for p in pieces.slice(1):
@@ -752,7 +763,7 @@ func _ready() -> void:
 			var marks := [1]
 			var sim := Sim.new_state(g.level)
 			for k in range(1, first.size()):
-				if not Sim.arrive(g.level, sim, first[k])["events"].is_empty():
+				if not Sim.arrive(g.level, sim, first[k], first.slice(0, k))["events"].is_empty():
 					marks.append(k + 1)
 			var back_to: int = 1
 			for m in marks:
@@ -771,7 +782,7 @@ func _ready() -> void:
 				await get_tree().create_timer(0.4).timeout
 				var st := Sim.new_state(g.level)
 				for k in range(1, g.route.size()):
-					Sim.arrive(g.level, st, g.route[k])
+					Sim.arrive(g.level, st, g.route[k], g.route.slice(0, k))
 				var undo_ok: bool = g.route == first.slice(0, back_to) and st["stack"] == g.sim_state["stack"] and st["fills"] == g.sim_state["fills"] \
 						and st["picked"] == g.sim_state["picked"] and g.stack_view.colors == g.sim_state["stack"] and g.undo_left == slots - 1 and not g.undo_used
 				notes.append("undo went back to tile %d (last stop behind: %d), undo uncounted=%s ok=%s" % [g.route.size() - 1, back_to - 1, not g.undo_used, undo_ok])
@@ -795,7 +806,7 @@ func _ready() -> void:
 					await get_tree().create_timer(0.4).timeout
 					var st2 := Sim.new_state(g.level)
 					for k in range(1, g.route.size()):
-						Sim.arrive(g.level, st2, g.route[k])
+						Sim.arrive(g.level, st2, g.route[k], g.route.slice(0, k))
 					var twice_ok: bool = st2["fills"] == g.sim_state["fills"] and st2["stack"] == g.sim_state["stack"] and st2["picked"] == g.sim_state["picked"] \
 						and g.stack_view.colors == g.sim_state["stack"]
 					notes.append("second undo back to tile %d, houses match the route=%s" % [g.route.size() - 1, twice_ok])
@@ -839,7 +850,7 @@ func _ready() -> void:
 					if Sim.can_extend(g.level, walk, walk.back() + d, st):
 						opts.append(walk.back() + d)
 				walk.append(opts.pick_random())
-				Sim.arrive(g.level, st, walk.back())
+				Sim.arrive(g.level, st, walk.back(), walk)
 			g.drive_tiles(walk)
 			await g.segment_finished
 		"autohint":
@@ -860,7 +871,9 @@ func _ready() -> void:
 					await get_tree().create_timer(2.0).timeout
 					break
 				await get_tree().create_timer(0.15).timeout
-				await _drag(g.hint_run.duplicate())
+				for piece in _split_uturns(g.hint_run.duplicate()):
+					if piece.size() >= 2 and piece[0] != piece[1]:
+						await _drag(piece)
 			print("AUTOTEST hints L%d: %d hint(s) pressed, hint used %s" % [g.level.number, presses, g.hint_used])
 		"autoshop":
 			await _shop_test(sol)
@@ -912,41 +925,48 @@ func _ready() -> void:
 				if sol[k] == sol[k - 1]:
 					Sim.use_locker(g.level, st, sol[k])
 				else:
-					Sim.arrive(g.level, st, sol[k])
-			g.drive_tiles(sol.slice(0, k + 1))
-			await g.segment_finished
-			var at := g.route.size()
-			var marks := g.history.size()
-			var xf := get_viewport().get_final_transform() * g.board.get_global_transform_with_canvas()
-			if g.dpad_mode:
-				print("AUTOTEST brake needs draw mode")
-			# 1. Press on the van and drag straight back over the road just driven.
-			_mouse(xf * g.board.center(sol[k]), true)
-			for s in 8:
-				await get_tree().process_frame
-				var m := InputEventMouseMotion.new()
-				m.position = xf * g.board.center(sol[k]).lerp(g.board.center(sol[k - 1]), (s + 1) / 8.0)
-				m.button_mask = MOUSE_BUTTON_MASK_LEFT
-				Input.parse_input_event(m)
-			await get_tree().process_frame
-			var x_shown: bool = g.board.crash_mark.visible and g.blocked_at == sol[k - 1]
-			var stopped: bool = g.seg.size() == 1
-			if _linger() > 0.0:
-				await get_tree().create_timer(1.0).timeout
-			_mouse(xf * g.board.center(sol[k - 1]), false)
-			await get_tree().process_frame
-			var kept: bool = g.state == Game.State.IDLE and g.route.size() == at and g.history.size() == marks
-			# 2. Plan the next tile, then send it off while pushing into wreckage: it drives, brakes, carries on.
-			g._press(g.board.center(sol[k]))
-			g._drag(g.board.center(sol[k + 1]))
-			g.blocked_at = sol[k]
-			g._release()
-			await g.segment_finished
-			var braked: bool = g.state != Game.State.FAILED and g.route.size() == at + 1
-			print("AUTOTEST brake L%d: x_shown=%s line_stopped=%s nothing_lost=%s braked_ok=%s" % [g.level.number, x_shown, stopped, kept, braked])
-			if g.state == Game.State.IDLE:
-				g.drive_tiles(sol.slice(k + 1))
+					Sim.arrive(g.level, st, sol[k], Sim.tiles_of(sol.slice(0, k)))
+			if not Sim.wrecked(g.level, Sim.tiles_of(sol.slice(0, k + 1)), sol[k - 1], st):
+				# Tire armor, and the answer never spends its bash: turning back is always a legal bash,
+				# so there's no torn-up road to brake at. Just drive it.
+				print("AUTOTEST brake L%d: skipped (the bash is never spent: nothing to brake at)" % g.level.number)
+				g.drive_tiles(sol)
 				await g.segment_finished
+			else:
+				g.drive_tiles(sol.slice(0, k + 1))
+				await g.segment_finished
+				var at := g.route.size()
+				var marks := g.history.size()
+				var xf := get_viewport().get_final_transform() * g.board.get_global_transform_with_canvas()
+				if g.dpad_mode:
+					print("AUTOTEST brake needs draw mode")
+				# 1. Press on the van and drag straight back over the road just driven.
+				_mouse(xf * g.board.center(sol[k]), true)
+				for s in 8:
+					await get_tree().process_frame
+					var m := InputEventMouseMotion.new()
+					m.position = xf * g.board.center(sol[k]).lerp(g.board.center(sol[k - 1]), (s + 1) / 8.0)
+					m.button_mask = MOUSE_BUTTON_MASK_LEFT
+					Input.parse_input_event(m)
+				await get_tree().process_frame
+				var x_shown: bool = g.board.crash_mark.visible and g.blocked_at == sol[k - 1]
+				var stopped: bool = g.seg.size() == 1
+				if _linger() > 0.0:
+					await get_tree().create_timer(1.0).timeout
+				_mouse(xf * g.board.center(sol[k - 1]), false)
+				await get_tree().process_frame
+				var kept: bool = g.state == Game.State.IDLE and g.route.size() == at and g.history.size() == marks
+				# 2. Plan the next tile, then send it off while pushing into wreckage: it drives, brakes, carries on.
+				g._press(g.board.center(sol[k]))
+				g._drag(g.board.center(sol[k + 1]))
+				g.blocked_at = sol[k]
+				g._release()
+				await g.segment_finished
+				var braked: bool = g.state != Game.State.FAILED and g.route.size() == at + 1
+				print("AUTOTEST brake L%d: x_shown=%s line_stopped=%s nothing_lost=%s braked_ok=%s" % [g.level.number, x_shown, stopped, kept, braked])
+				if g.state == Game.State.IDLE:
+					g.drive_tiles(sol.slice(k + 1))
+					await g.segment_finished
 		"autoad":
 			await _ad_test(sol)
 		"autogift":
@@ -1129,7 +1149,9 @@ func _split_uturns(tiles: Array) -> Array:
 		if i + 1 < tiles.size() and tiles[i + 1] == tiles[i - 1]:
 			out.append(cur)
 			cur = [tiles[i]]
-	out.append(cur)
+	# (A route that ends on a locker tap leaves just the van's tile: nothing to drive.)
+	if cur.size() >= 2 or out.is_empty():
+		out.append(cur)
 	return out
 
 

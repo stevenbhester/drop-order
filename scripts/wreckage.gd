@@ -12,9 +12,12 @@ extends Node2D
 ## mountains, meteor strikes, zombies, hearts, or (beat the boss) money to burn; each tears in its own way and
 ## still reads as "not again".
 ##
-## Drawn in two layers, so a long drive stays cheap: tiles that have finished tearing and cooling never
-## change again, so this node draws them only when the route changes; a child layer redraws every frame
-## just the tiles still tearing or fading, and the flames of a run hot enough to keep burning.
+## Drawn so a long drive stays cheap. A tile that has finished tearing and cooling never changes again, so it
+## gets a little canvas of its own, drawn once and kept (its ground; and for the themed looks its figure, once
+## it's past the live tail). Only the live layer redraws every frame: the tiles still tearing or fading, the
+## tail behind the van, and the flames of a run hot enough to keep burning. (It used to redraw every settled
+## tile whenever the route grew, a dozen times a second while driving: on the last jobs, with sixty tiles
+## torn up, that alone took a third of each frame, and a phone ran hot and slow.)
 
 const DARK := Color("2e313b")
 const DEEP := Color("1d1f26")
@@ -32,17 +35,25 @@ var momentum := 0
 var sturdy := Vector2i(-99, -99)
 ## Play a crunch as each tile tears (off while the level is being restored).
 var loud := true
-## The trail's look: "wreck" (torn-up road), "lava", "river", "mountains", "meteors", "zombies", "hearts".
+## The trail's look: "wreck" (torn-up road), "lava", "river", "mountains", "meteors", "zombies", "hearts",
+## "money", or one of the late ones (AliveTrails.STYLES).
 var style := "wreck"
 
 var _tiles: Array = []
+var _over := {}                  # route indices whose tile has since been driven again (set_route)
 var _entries: Array = []         # per wrecked route index: {p, axis, t0, seed, bridge}
 var _dying: Array = []           # removed entries fading out: {e, t1}
 var _t := 0.0
 ## The first this-many entries have settled (torn and cooled): drawn on this node, not the live layer.
 var _settled_n := 0
-## Where the live tail started last frame (the still layer redraws when it moves on).
+## Where the live tail started last frame (figures past it move to the still layer).
 var _tail_at := 0
+## The still layer: per entry, its ground's canvas (null while it's tearing) and its figure's (themed looks,
+## once it's out of the live tail). The figures are kept in order of how far down the board they stand.
+var _grounds: Node2D
+var _figs: Node2D
+var _gnodes: Array = []
+var _fnodes: Array = []
 var _live: Node2D
 var _live_busy := false
 ## The canvas the entry drawing goes to (this node, or the live layer).
@@ -50,6 +61,10 @@ var _ci: CanvasItem
 
 
 func _ready() -> void:
+	_grounds = Node2D.new()
+	add_child(_grounds)
+	_figs = Node2D.new()
+	add_child(_figs)
 	_live = Node2D.new()
 	_live.draw.connect(_draw_live)
 	add_child(_live)
@@ -68,12 +83,32 @@ func set_route(tiles: Array, upto: int) -> void:
 	for i in range(keep, upto):
 		var p: Vector2i = tiles[i]
 		var d: Vector2i = (tiles[i + 1] - p) if i + 1 < tiles.size() else (p - tiles[i - 1] if i > 0 else Vector2i(1, 0))
+		var plain: bool = p == sturdy or (L != null and L.rings.has(p))
 		var e := {"p": p, "axis": 0 if d.x != 0 else 1, "t0": _t, "seed": absi(hash(p * 7 + Vector2i(i, i * 3))) % 100000,
-			"bridge": L != null and L.bridges.has(p), "skip": p == sturdy}
+			"bridge": L != null and L.bridges.has(p), "skip": plain, "plain": plain}
 		_entries.append(e)
 		if loud and not e["skip"]:
 			Sfx.play("crunch", randf_range(0.85, 1.15), -7.0)
-	queue_redraw()
+	# A tile the van has bashed back across (the tire armor): only its newest pass shows. The older pass is
+	# gone from it, and the old path's tiles either side no longer reach for it, so the crossing reads as one
+	# trail going through and one cut, never as a four-way junction. (From the moment the van's on it.)
+	var over := {}
+	var last := {}
+	for i in mini(upto + 1, tiles.size()):
+		var p: Vector2i = tiles[i]
+		if p == sturdy or (L != null and (L.bridges.has(p) or L.rings.has(p))):
+			continue
+		if last.has(p):
+			over[last[p]] = true
+		last[p] = i
+	var changed := 1 << 30
+	for i in _entries.size():
+		if over.has(i) != _over.has(i):
+			_entries[i]["skip"] = bool(_entries[i].get("plain", false)) or over.has(i)
+			changed = mini(changed, i)
+	_over = over
+	# (A settled tile is drawn toward its neighbours, so the last couple are drawn again as the route moves on.)
+	_sync_still(mini(keep - 2, changed - 1))
 
 
 func _process(delta: float) -> void:
@@ -83,12 +118,10 @@ func _process(delta: float) -> void:
 	var n := _settled_n
 	while n < _entries.size() and _t - float(_entries[n]["t0"]) >= sa:
 		n += 1
-	if n != _settled_n:
+	if n != _settled_n or _tail_from() != _tail_at:
 		_settled_n = n
-		queue_redraw()
-	if _tail_from() != _tail_at:
 		_tail_at = _tail_from()
-		queue_redraw()
+		_sync_still()
 	# The live layer: redrawn while anything moves, and once more to clear when it all settles.
 	var busy := _settled_n < _entries.size() or not _dying.is_empty() or (_burns() and _settled_n > 0) or not _entries.is_empty()
 	if (busy or _live_busy) and _live:
@@ -119,25 +152,65 @@ func center(p: Vector2i) -> Vector2:
 	return (Vector2(p) + Vector2(0.5, 0.5)) * tile
 
 
-## Settled tiles: still, so drawn only when that set changes. Themed looks draw their ground for every
-## settled tile, then the figures (peaks, zombies, hearts) of the ones past the live tail, back to front.
-func _draw() -> void:
-	_ci = self
+## Gives each settled tile its canvas (and takes away those of tiles that are gone, or live again), and redraws
+## the ones from entry `again` on.
+func _sync_still(again := 1 << 30) -> void:
 	var n := mini(_settled_n, _entries.size())
-	if style == "wreck":
-		for i in n:
-			_draw_entry(_entries[i], i, 1.0, true)
+	var figs_n := mini(n, _tail_from()) if style != "wreck" else 0
+	for i in range(_entries.size(), _gnodes.size()):
+		for node in [_gnodes[i], _fnodes[i]]:
+			if node:
+				node.queue_free()
+	_gnodes.resize(_entries.size())
+	_fnodes.resize(_entries.size())
+	for i in _entries.size():
+		var e: Dictionary = _entries[i]
+		var want_ground: bool = i < n and (style == "wreck" or not e["skip"])
+		var want_fig: bool = i < figs_n and not e["skip"]
+		if want_ground and _gnodes[i] == null:
+			var g := Node2D.new()
+			g.draw.connect(_draw_ground.bind(g, i))
+			_grounds.add_child(g)
+			_gnodes[i] = g
+		elif not want_ground and _gnodes[i] != null:
+			_gnodes[i].queue_free()
+			_gnodes[i] = null
+		elif want_ground and i >= again:
+			_gnodes[i].queue_redraw()
+		if want_fig and _fnodes[i] == null:
+			var f := Node2D.new()
+			var y := center(e["p"]).y
+			f.set_meta("y", y)
+			f.draw.connect(_draw_fig.bind(f, i))
+			_figs.add_child(f)
+			# Back to front: before the first figure standing further down the board.
+			var at := _figs.get_child_count() - 1
+			while at > 0 and float(_figs.get_child(at - 1).get_meta("y")) > y:
+				at -= 1
+			_figs.move_child(f, at)
+			_fnodes[i] = f
+		elif not want_fig and _fnodes[i] != null:
+			_fnodes[i].queue_free()
+			_fnodes[i] = null
+		elif want_fig and i >= again:
+			_fnodes[i].queue_redraw()
+
+
+func _draw_ground(node: Node2D, i: int) -> void:
+	if i >= _entries.size():
 		return
-	for i in n:
-		if not _entries[i]["skip"]:
-			_themed_ground(_entries[i], i, 1.0, 1.0)
-	var figs := []
-	for i in mini(n, _tail_from()):
-		if not _entries[i]["skip"]:
-			figs.append(i)
-	figs.sort_custom(func(x, y): return center(_entries[x]["p"]).y < center(_entries[y]["p"]).y)
-	for i in figs:
-		_themed_figure(_entries[i], i, 1.0, 1.0, 0.0)
+	_ci = node
+	if style == "wreck":
+		_draw_entry(_entries[i], i, 1.0, true)
+	else:
+		_themed_ground(_entries[i], i, 1.0, 1.0)
+
+
+func _draw_fig(node: Node2D, i: int) -> void:
+	if i >= _entries.size():
+		return
+	_ci = node
+	_themed_figure(_entries[i], i, 1.0, 1.0, 0.0)
 
 
 ## Everything that moves: tiles tearing or cooling, tiles fading out (undo), and flames on settled ones.
@@ -199,9 +272,9 @@ func _draw_entry(e: Dictionary, i: int, alpha: float, settled := false) -> void:
 	var deck: bool = e["bridge"] and e["axis"] == 0   # driven under a bridge: the deck covers the middle
 	# Trench halves toward the tile before and after it in the route.
 	var nbrs := []
-	if i > 0 and i - 1 < _tiles.size():
+	if i > 0 and i - 1 < _tiles.size() and not _over.has(i - 1):
 		nbrs.append(_tiles[i - 1])
-	if i >= 0 and i + 1 < _tiles.size():
+	if i >= 0 and i + 1 < _tiles.size() and not _over.has(i + 1):
 		nbrs.append(_tiles[i + 1])
 	if not e["skip"]:
 		for n in nbrs:
@@ -219,11 +292,11 @@ func _draw_entry(e: Dictionary, i: int, alpha: float, settled := false) -> void:
 	for q in 11:
 		var a := TAU * q / 11.0 + rng.randf_range(-0.15, 0.15)
 		crater.append(c + Vector2(cos(a), sin(a)) * squash * rad * rng.randf_range(0.78, 1.08))
-	_ci.draw_colored_polygon(crater, Color(DARK, alpha))
+	_poly(crater, Color(DARK, alpha))
 	var inner := PackedVector2Array()
 	for q in crater:
 		inner.append(c + (q - c) * 0.55)
-	_ci.draw_colored_polygon(inner, Color(DEEP, alpha))
+	_poly(inner, Color(DEEP, alpha))
 	# Cracks, growing out from the middle; glowing while hot.
 	var crack_col := Color(DEEP, alpha)
 	if heat > 0.0:
@@ -259,10 +332,10 @@ func _draw_entry(e: Dictionary, i: int, alpha: float, settled := false) -> void:
 		var shadow := PackedVector2Array()
 		for v in poly:
 			shadow.append(v + Vector2(0, tile * 0.03 + fly * 0.6))
-		_ci.draw_colored_polygon(shadow, Color(0, 0, 0, 0.28 * alpha))
-		_ci.draw_colored_polygon(poly, Color(SLAB, alpha))
+		_poly(shadow, Color(0, 0, 0, 0.28 * alpha))
+		_poly(poly, Color(SLAB, alpha))
 		var top := PackedVector2Array([poly[0], poly[1], poly[1].lerp(poly[2], 0.4), poly[0].lerp(poly[3], 0.4)])
-		_ci.draw_colored_polygon(top, Color(SLAB_TOP, alpha))
+		_poly(top, Color(SLAB_TOP, alpha))
 		if heat > 0.5 and momentum >= 6 and q % 2 == 0:
 			AnimeFire.draw_flame(_ci, rest, tile * 0.16, tile * 0.24 * heat, _t, float(e["seed"] % 97) + q, pal, Vector2(0, -1), alpha * 0.9)
 	# Tearing: dust puffs and flying grit.
@@ -282,7 +355,7 @@ func _draw_entry(e: Dictionary, i: int, alpha: float, settled := false) -> void:
 
 ## How long a tile takes to change, per look (a meteor has to fall first).
 func _tear_time() -> float:
-	return {"meteors": 0.75, "mountains": 0.6, "zombies": 0.6, "hearts": 0.5, "lava": 0.5, "river": 0.5, "money": 0.55}.get(style, TEAR)
+	return {"meteors": 0.75, "mountains": 0.6, "zombies": 0.6, "hearts": 0.5, "lava": 0.5, "river": 0.5, "money": 0.55}.get(style, AliveTrails.TEAR.get(style, TEAR))
 
 
 ## Momentum, 0..1 (full at 8 wins running): how hard the trail hits and how lively it stays.
@@ -318,9 +391,9 @@ func _rng(e: Dictionary, salt: int) -> RandomNumberGenerator:
 ## Directions from a tile toward the tiles before and after it on the route.
 func _dirs(i: int, c: Vector2) -> Array[Vector2]:
 	var dirs: Array[Vector2] = []
-	if i > 0 and i - 1 < _tiles.size():
+	if i > 0 and i - 1 < _tiles.size() and not _over.has(i - 1):
 		dirs.append((center(_tiles[i - 1]) - c).normalized())
-	if i >= 0 and i + 1 < _tiles.size():
+	if i >= 0 and i + 1 < _tiles.size() and not _over.has(i + 1):
 		dirs.append((center(_tiles[i + 1]) - c).normalized())
 	return dirs
 
@@ -363,11 +436,11 @@ func _pit(c: Vector2, r: float, rng: RandomNumberGenerator, rim: Color, fill: Co
 	if r < 1.0:
 		return
 	var outer := _lumpy(c, r, rng)
-	_ci.draw_colored_polygon(outer, rim)
+	_poly(outer, rim)
 	var inner := PackedVector2Array()
 	for q in outer:
 		inner.append(c + (q - c) * 0.82 + Vector2(0, r * 0.1))
-	_ci.draw_colored_polygon(inner, fill)
+	_poly(inner, fill)
 	_ci.draw_arc(c + Vector2(0, r * 0.04), r * 0.94, PI * 0.15, PI * 0.85, 12, lip, maxf(1.0, r * 0.07), true)
 
 
@@ -392,9 +465,9 @@ func _chunks(c: Vector2, r: float, rng: RandomNumberGenerator, alpha: float, gro
 		var sh := PackedVector2Array()
 		for v in poly:
 			sh.append(v + Vector2(sz * 0.25, sz * 0.45))
-		_ci.draw_colored_polygon(sh, Color(0, 0, 0, 0.25 * alpha))
-		_ci.draw_colored_polygon(poly, Color(side, alpha))
-		_ci.draw_colored_polygon(PackedVector2Array([poly[0], poly[1], poly[1].lerp(poly[2], 0.45), poly[0].lerp(poly[3], 0.45)]), Color(top, alpha))
+		_poly(sh, Color(0, 0, 0, 0.25 * alpha))
+		_poly(poly, Color(side, alpha))
+		_poly(PackedVector2Array([poly[0], poly[1], poly[1].lerp(poly[2], 0.45), poly[0].lerp(poly[3], 0.45)]), Color(top, alpha))
 
 
 ## The ground layer: what the road's turned into, cut into it. Still once settled.
@@ -419,7 +492,7 @@ func _themed_ground(e: Dictionary, i: int, alpha: float, k: float) -> void:
 				for q in 3:
 					var p := c + Vector2(rng.randf_range(-0.2, 0.2), rng.randf_range(-0.16, 0.24)) * T * grow
 					var crust := _lumpy(p, T * rng.randf_range(0.04, 0.075) * grow, rng, 7, 0.25)
-					_ci.draw_colored_polygon(crust, Color("4a3434", alpha))
+					_poly(crust, Color("4a3434", alpha))
 				_chunks(c, T * 0.42, rng, alpha, grow, 4, Color("3d3434"), Color("5a4a48"))
 		"river":
 			for d in dirs:
@@ -504,6 +577,9 @@ func _themed_ground(e: Dictionary, i: int, alpha: float, k: float) -> void:
 			if not deck:
 				_pit(c, T * 0.38 * grow, rng, Color("f29bbd", alpha), Color("ffd6e6", alpha), Color(1, 1, 1, 0.6 * alpha))
 				_chunks(c, T * 0.44, rng, alpha, grow, 3, Color("e88db0"), Color("ffc2d8"))
+		_:
+			# The late trails (AliveTrails): kraken, lightning, vines, rats, glow shrooms, black holes.
+			AliveTrails.ground(self, e, i, alpha, k)
 
 
 ## The figures standing up out of the trail (peaks, zombies, the heart, the meteor). `live`: how alive it
@@ -537,12 +613,12 @@ func _themed_figure(e: Dictionary, i: int, alpha: float, k: float, live: float) 
 				var hw: float = pk[2]
 				var top := base + Vector2(0, -hgt)
 				# Shadow cast down-right.
-				_ci.draw_colored_polygon(PackedVector2Array([base + Vector2(-hw * 0.6, 0), base + Vector2(hw * 1.4, T * 0.05), top + Vector2(hgt * 0.5, hgt * 0.75)]), Color(0, 0, 0, 0.22 * alpha))
-				_ci.draw_colored_polygon(PackedVector2Array([base + Vector2(-hw, 0), top, base]), Color("a3aab6", alpha))
-				_ci.draw_colored_polygon(PackedVector2Array([base, top, base + Vector2(hw, 0)]), Color("676c7a", alpha))
+				_poly(PackedVector2Array([base + Vector2(-hw * 0.6, 0), base + Vector2(hw * 1.4, T * 0.05), top + Vector2(hgt * 0.5, hgt * 0.75)]), Color(0, 0, 0, 0.22 * alpha))
+				_poly(PackedVector2Array([base + Vector2(-hw, 0), top, base]), Color("a3aab6", alpha))
+				_poly(PackedVector2Array([base, top, base + Vector2(hw, 0)]), Color("676c7a", alpha))
 				var sn := 0.32
-				_ci.draw_colored_polygon(PackedVector2Array([top, top.lerp(base + Vector2(-hw, 0), sn), top.lerp(base, sn) + Vector2(0, -T * 0.02), top.lerp(base + Vector2(hw, 0), sn)]), Color(1, 1, 1, alpha))
-				_ci.draw_colored_polygon(PackedVector2Array([top, top.lerp(base, sn) + Vector2(0, -T * 0.02), top.lerp(base + Vector2(hw, 0), sn)]), Color(0.85, 0.9, 1.0, alpha))
+				_poly(PackedVector2Array([top, top.lerp(base + Vector2(-hw, 0), sn), top.lerp(base, sn) + Vector2(0, -T * 0.02), top.lerp(base + Vector2(hw, 0), sn)]), Color(1, 1, 1, alpha))
+				_poly(PackedVector2Array([top, top.lerp(base, sn) + Vector2(0, -T * 0.02), top.lerp(base + Vector2(hw, 0), sn)]), Color(0.85, 0.9, 1.0, alpha))
 		"meteors":
 			var fall := 0.35
 			var age: float = _t - e["t0"]
@@ -551,7 +627,7 @@ func _themed_figure(e: Dictionary, i: int, alpha: float, k: float, live: float) 
 			var gg := 1.0 - pow(1.0 - clampf((age - fall) / 0.25, 0.0, 1.0), 3.0)
 			var rp := c + Vector2(T * 0.03, T * 0.02)
 			var rock := _lumpy(rp, T * 0.12 * gg, rng, 9, 0.22)
-			_ci.draw_colored_polygon(rock, Color("4a3f45", alpha))
+			_poly(rock, Color("4a3f45", alpha))
 			var glow := clampf(1.0 - (age - fall) / 2.5, 0.0, 1.0) * (0.4 + 0.6 * mo) + 0.25 * live * mo * (0.6 + 0.4 * sin(_t * 5.0 + ph))
 			_ci.draw_circle(rp + Vector2(T * 0.02, T * 0.02), T * 0.06 * gg, Color(1.0, 0.55, 0.15, clampf(glow, 0.0, 1.0) * alpha))
 			_ci.draw_circle(rp + Vector2(-T * 0.04, -T * 0.04), T * 0.03 * gg, Color(1, 1, 1, 0.3 * alpha))
@@ -609,6 +685,8 @@ func _themed_figure(e: Dictionary, i: int, alpha: float, k: float, live: float) 
 			_heart(c, T * 0.26 * sc, Color("c2185b", alpha))
 			_heart(c + Vector2(0, -T * 0.015 * sc), T * 0.22 * sc, Color("ff4d8d", alpha))
 			_ci.draw_circle(c + Vector2(-T * 0.08, -T * 0.07) * sc, T * 0.045 * sc, Color(1, 1, 1, 0.65 * alpha))
+		_:
+			AliveTrails.figure(self, e, i, alpha, k, live)
 
 
 ## What keeps moving on the live tail: bubbles, current, dust, smoke, fog, floating hearts. Fades with
@@ -753,6 +831,8 @@ func _themed_fx(e: Dictionary, i: int, alpha: float, live: float) -> void:
 				var p := c + Vector2(u * T * 0.15 + sin(_t * 1.4 + q) * T * 0.04, -u * T * 0.5)
 				var col := DUST.lerp(Color(0.35, 0.35, 0.38), mo)
 				_ci.draw_circle(p, T * (0.05 + 0.1 * u), Color(col, 0.3 * (1.0 - u) * a))
+		_:
+			AliveTrails.fx(self, e, i, alpha, live)
 
 
 ## The moment a tile turns: something hits the road, scaled up by momentum.
@@ -762,6 +842,8 @@ func _impact(e: Dictionary, i: int, alpha: float, k: float, age: float) -> void:
 	var mo := _mo()
 	var pw := 1.0 + 0.7 * mo
 	var rng := _rng(e, 4)
+	if AliveTrails.has(style) and AliveTrails.impact(self, e, i, alpha, k, age):
+		return
 	var start := 0.35 / _tear_time() if style == "meteors" else 0.0
 	if k < start:
 		# A meteor's still falling: its own drawing in _themed_ground/_impact below.
@@ -779,7 +861,7 @@ func _impact(e: Dictionary, i: int, alpha: float, k: float, age: float) -> void:
 		"mountains": [Color("d9cdb8"), Color("7a6a57")], "meteors": [Color("ffb04a"), Color(0.25, 0.22, 0.26)],
 		"zombies": [Color("4a4d3e"), Color("7a7f6a")], "hearts": [Color("ff4d8d"), Color("ffd6e6")],
 		"money": [Color("6fbf73"), Boss.GOLD],
-	}.get(style, [DUST, DEEP])
+	}.get(style, AliveTrails.PALETTE.get(style, [DUST, DEEP]))
 	# The shock ring.
 	_ci.draw_arc(c, T * (0.2 + 0.55 * w) * pw, 0, TAU, 28, Color(palette[0], 0.6 * (1.0 - w) * alpha), T * 0.05 * (1.0 - w) + 1.0, true)
 	if style == "meteors" and w < 0.3:
@@ -816,11 +898,11 @@ func _bill(c: Vector2, w: float, rot: float, alpha: float, burning: bool) -> voi
 	var pts := PackedVector2Array()
 	for v in corners:
 		pts.append(c + (v * 0.5).rotated(rot))
-	_ci.draw_colored_polygon(pts, Color("7cc47f", alpha))
+	_poly(pts, Color("7cc47f", alpha))
 	_ci.draw_circle(c, h * 0.28, Color("3f7d43", alpha))
 	if burning:
 		var edge := PackedVector2Array([pts[1], pts[2], pts[2].lerp(pts[3], 0.3), pts[1].lerp(pts[0], 0.3)])
-		_ci.draw_colored_polygon(edge, Color(0.15, 0.1, 0.08, alpha))
+		_poly(edge, Color(0.15, 0.1, 0.08, alpha))
 		_ci.draw_line(pts[1].lerp(pts[0], 0.3), pts[2].lerp(pts[3], 0.3), Color(1.0, 0.6, 0.15, alpha), maxf(1.0, w * 0.06), true)
 
 
@@ -828,7 +910,7 @@ func _bill(c: Vector2, w: float, rot: float, alpha: float, burning: bool) -> voi
 func _star(c: Vector2, r: float, col: Color) -> void:
 	if r < 0.5:
 		return
-	_ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r * 0.25, -r * 0.25), c + Vector2(r, 0), c + Vector2(r * 0.25, r * 0.25),
+	_poly(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r * 0.25, -r * 0.25), c + Vector2(r, 0), c + Vector2(r * 0.25, r * 0.25),
 		c + Vector2(0, r), c + Vector2(-r * 0.25, r * 0.25), c + Vector2(-r, 0), c + Vector2(-r * 0.25, -r * 0.25)]), col)
 
 
@@ -836,7 +918,7 @@ func _star(c: Vector2, r: float, col: Color) -> void:
 func _blob(c: Vector2, r: float, rng: RandomNumberGenerator, col: Color) -> void:
 	if r <= 0.5:
 		return
-	_ci.draw_colored_polygon(_lumpy(c, r, rng, 10, 0.13), col)
+	_poly(_lumpy(c, r, rng, 10, 0.13), col)
 
 
 func _heart(c: Vector2, s: float, col: Color) -> void:
@@ -844,7 +926,7 @@ func _heart(c: Vector2, s: float, col: Color) -> void:
 		return
 	_ci.draw_circle(c + Vector2(-s * 0.5, -s * 0.2), s * 0.56, col)
 	_ci.draw_circle(c + Vector2(s * 0.5, -s * 0.2), s * 0.56, col)
-	_ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 1.02, 0.0), c + Vector2(s * 1.02, 0.0), c + Vector2(0, s * 1.2)]), col)
+	_poly(PackedVector2Array([c + Vector2(-s * 1.02, 0.0), c + Vector2(s * 1.02, 0.0), c + Vector2(0, s * 1.2)]), col)
 
 
 ## A torn tile's fire, if it's hot enough to burn.
@@ -871,3 +953,16 @@ func _trench(a: Vector2, b: Vector2, rng: RandomNumberGenerator, alpha: float, g
 	if heat > 0.0:
 		col = Color(DEEP.lerp(pal[0], heat * 0.7), alpha)
 	_ci.draw_polyline(inner, col, tile * 0.13, true)
+
+
+## A filled shape on the layer being drawn. The trails' shapes are made from random wobbles, and now and then
+## one folds over itself; the engine can't fill that (and says so in the log, every time it's drawn), so a shape
+## that won't triangulate is drawn as the outline round its points instead.
+func _poly(pts: PackedVector2Array, col: Color) -> void:
+	if pts.size() < 3:
+		return
+	if Geometry2D.triangulate_polygon(pts).is_empty():
+		pts = Geometry2D.convex_hull(pts)
+		if pts.size() < 4 or Geometry2D.triangulate_polygon(pts).is_empty():
+			return
+	_ci.draw_colored_polygon(pts, col)

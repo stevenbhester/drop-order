@@ -4,17 +4,51 @@ extends RefCounted
 ## first). Bump NUMBER and add a release to the top of NOTES with each TestFlight version; the build number
 ## lives in export_presets.cfg (tools/testflight.sh bumps it).
 
-const NUMBER := "0.7a"
-const NAME := "Park & Ride"
+const NUMBER := "0.7b"
+const NAME := "The Extra Mile"
 ## The iOS build number (export_presets.cfg's application/version), for bug reports. tools/testflight.sh
 ## keeps the two in step.
-const BUILD := 34
-## What changed in this build since the last one, for the "new build" card (UpdateCard, via
-## tools/release_note.gd). Empty means the card shows the version's top notes instead. Rewrite it for each
-## build; clear it when NUMBER goes up.
-const BUILD_NOTES := []
+const BUILD := 38
+## What changed in this build since the last one uploaded, for the "new build" card (UpdateCard, via
+## tools/release_note.gd) and the "New in this build" card the title opens once after an update (PatchNotes
+## with build_only, Main._offer_build_notes). Empty means the update card shows the version's top notes
+## instead and the title shows nothing. Rewrite it for each build; clear it when NUMBER goes up.
+const BUILD_NOTES := [
+	"Fragile packages replace the two-tone ones. While a fragile package is on top, nothing gets loaded on it: pickups stay shut and lockers won't give back.",
+	"Duplex Heights is now Glassworks (jobs 134 to 144). Every job that had two-tone packages is brand new.",
+	"Daily archive: play the dailies you missed, or look back at how you did. They don't count toward your streak.",
+	"Jobs 50, 100 and 150 throw a party. Then brag about it.",
+	"New rewards from the bosses and chests after job 110: six living trails, four animated button skins, a fish tank and two paint jobs.",
+	"Every zone decorates its own empty lots now, from cacti to kilns to rockets.",
+	"Ghost path is on for everyone: restart a job and your last try shows faintly on the road. Switch it off in Options, Extras.",
+	"Hints and Calls no longer miss a way through that uses the locker you're parked beside.",
+	"The daily share message is shorter.",
+	"New ride for everyone: Jess & Thomas's Ideal Runner. Runs like nobody's watching, and gets a marathon medal for every job.",
+	"31 new dailies, starting 18 December, and they're the hardest yet: big orders, gates, bridges, pickups and spinners, usually two at once.",
+	"Out of tries on a daily? You still get a card to share, and See the solve: the same puzzle again with unlimited hints and calls. Today's result doesn't change.",
+	"Calls after job 100 know about your tire armor: boxed in by torn-up road you can still bash through isn't a dead end any more.",
+]
 
 const NOTES := [
+	{"version": "0.7b", "name": "The Extra Mile", "notes": [
+		"69 new jobs: 101 to 169, in six new zones past Death Valley. The Baron went to space. He's still calling.",
+		"TIRE ARMOR! Finish job 100 and the town chips in: from job 101 on you can bash over torn-up road once a job. Your own tracks, or road somebody wrecked before you got there. It takes you across, not back. Sometimes it's the only way through. Sometimes it's bait.",
+		"Torn-up road: the Baron's wrecking crews got there first. Only your one bash crosses it.",
+		"Daily archive: missed a daily? Play it from the Archive on the daily screen. It won't count toward your streak.",
+		"Jobs 50, 100 and 150 throw a party. Then brag about it.",
+		"New late-game rewards from the bosses and chests after job 110: six living trails, four animated button skins, a fish tank, and two paint jobs.",
+		"Every zone dresses its own empty lots now, from cactus to kilns to rockets.",
+		"Tipper: a ramp that turns your whole load upside down. The bottom package is next out.",
+		"Weigh bridge: it only takes so many packages. Deliver first, or leave something behind.",
+		"Fragile packages: while one's on top, nothing gets loaded on it. Pickups stay shut and lockers won't give back. Glassworks (jobs 134 to 144) is full of them.",
+		"Roundabout: the one junction that never tears up. Drive through it again and again; the roads in still break.",
+		"The win card's TIME is now the whole time the job was open, restarts and thinking included.",
+		"Every job flavour has its own background track, and they blend on the beat as you move between jobs.",
+		"Ghost path is on for everyone now: restart a job and your last try shows faintly on the road. (Options, Extras, to switch it off.)",
+		"New ride for everyone: Jess & Thomas's Ideal Runner. Runs like nobody's watching, and gets a marathon medal for every job.",
+		"31 new dailies (69 in all), harder than any before.",
+		"Out of hints or calls? One tap on the button pours in a can of gas and uses what it bought. No more holding.",
+	]},
 	{"version": "0.7a", "name": "Park & Ride", "notes": [
 		"Parking lockers! Stop beside a P and tap it to stash your top package. Swing back later and tap again to grab it. Jobs 55 to 83 are brand new to go with them.",
 		"The title screen has a theme tune, and the little street is its rhythm section: every house is a note, the bridges and the gate are the percussion, and each package lands on the beat.",

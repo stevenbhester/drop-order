@@ -28,6 +28,7 @@ var capped := false
 var nodes := 0
 var node_limit := 4000000
 var _visits := {}
+var _axes := {}          # bridge -> which ways it's been crossed (1 sideways, 2 up and down, 3 both: used up)
 var _acts: Array = []    # route indices (the stop) where the locker was used, in order
 ## When set, every winning route found is kept here (up to `limit`).
 var keep_all := false
@@ -39,7 +40,7 @@ static func solve(level: LevelData, max_solutions := 20000, max_nodes := 4000000
 	s.L = level
 	s.limit = max_solutions
 	s.node_limit = max_nodes
-	s.max_len = level.road_count() * (1 if level.no_revisit else REVISIT_CAP) + level.bridges.size() + 2 + 4 * level.lockers.size()
+	s.max_len = level.road_count() * (1 if level.no_revisit else REVISIT_CAP) + level.bridges.size() + 2 + 4 * level.lockers.size() + level.armor + 2 * level.rings.size()
 	var t0 := Time.get_ticks_usec()
 	s._visits = {level.start: 1}
 	s._dfs([level.start], Sim.new_state(level))
@@ -59,7 +60,7 @@ static func solve_all(level: LevelData, cap := 400, max_nodes := 2000000) -> Arr
 	s.limit = cap
 	s.node_limit = max_nodes
 	s.keep_all = true
-	s.max_len = level.road_count() * (1 if level.no_revisit else REVISIT_CAP) + level.bridges.size() + 2 + 4 * level.lockers.size()
+	s.max_len = level.road_count() * (1 if level.no_revisit else REVISIT_CAP) + level.bridges.size() + 2 + 4 * level.lockers.size() + level.armor + 2 * level.rings.size()
 	s._visits = {level.start: 1}
 	s._dfs([level.start], Sim.new_state(level))
 	s.routes.sort_custom(func(a, b): return a.size() < b.size())
@@ -125,11 +126,12 @@ static func can_finish(level: LevelData, route: Array, state: Dictionary, max_no
 	s.L = level
 	s.limit = 1
 	s.node_limit = max_nodes
-	s.max_len = level.road_count() * (1 if level.no_revisit else REVISIT_CAP) + level.bridges.size() + 2 + 4 * level.lockers.size()
+	s.max_len = level.road_count() * (1 if level.no_revisit else REVISIT_CAP) + level.bridges.size() + 2 + 4 * level.lockers.size() + level.armor + 2 * level.rings.size()
 	var from: Array = route.duplicate()
 	if level.no_revisit:
 		for t in from:
 			s._visits[t] = s._visits.get(t, 0) + 1
+		s._note_bridges(from)
 	else:
 		from = [route.back()]
 		s._visits = {route.back(): 1}
@@ -148,11 +150,12 @@ static func _solve_from(level: LevelData, route: Array, state: Dictionary, max_n
 	s.L = level
 	s.limit = 400
 	s.node_limit = max_nodes
-	s.max_len = level.road_count() * (1 if level.no_revisit else REVISIT_CAP) + level.bridges.size() + 2 + 4 * level.lockers.size()
+	s.max_len = level.road_count() * (1 if level.no_revisit else REVISIT_CAP) + level.bridges.size() + 2 + 4 * level.lockers.size() + level.armor + 2 * level.rings.size()
 	var from: Array = route.duplicate()
 	if level.no_revisit:
 		for t in from:
 			s._visits[t] = s._visits.get(t, 0) + 1
+		s._note_bridges(from)
 	else:
 		# Earlier driving doesn't restrict anything on these levels: search afresh from the van.
 		from = [route.back()]
@@ -182,12 +185,17 @@ func _dfs(route: Array, state: Dictionary, acted := false) -> void:
 		Sim.arrive(L, st, nxt, route)
 		route.append(nxt)
 		_visits[nxt] = v + 1
+		var ax: int = _axes.get(nxt, 0)
+		if L.bridges.has(nxt):
+			_axes[nxt] = ax | (1 if d.x != 0 else 2)
 		if Sim.is_won(L, st, route):
 			_found(route)
-		elif route.size() + _acts.size() < max_len and not _hopeless(route, st):
+		elif route.size() + _acts.size() < max_len and not _hopeless(route, st, true):
 			_dfs(route, st)
 		route.pop_back()
 		_visits[nxt] = v
+		if L.bridges.has(nxt):
+			_axes[nxt] = ax
 	# Stopped here: use the parking locker (once per stop).
 	if not acted and route.size() >= 1 and Sim.locker_here(L, state, last) >= 0:
 		var st := Sim.copy_state(state)
@@ -195,7 +203,7 @@ func _dfs(route: Array, state: Dictionary, acted := false) -> void:
 		_acts.append(route.size() - 1)
 		if Sim.is_won(L, st, route):
 			_found(route)
-		elif route.size() + _acts.size() < max_len and not _hopeless(route, st):
+		elif route.size() + _acts.size() < max_len and not _hopeless(route, st, false):
 			_dfs(route, st, true)
 		_acts.pop_back()
 
@@ -226,7 +234,8 @@ func _steps(route: Array) -> Array:
 
 ## True if something still needed can't be reached any more: a house still waiting, a
 ## shop still holding a parcel, a locker keeping a package, or (return levels) the depot. Only valid without revisits.
-func _hopeless(route: Array, st: Dictionary) -> bool:
+## (`can_act`: the van may still use a parking locker at this stop; it hasn't yet.)
+func _hopeless(route: Array, st: Dictionary, can_act := true) -> bool:
 	if not L.no_revisit:
 		return false
 	if Sim.parked(L, route):
@@ -235,16 +244,27 @@ func _hopeless(route: Array, st: Dictionary) -> bool:
 	if L.has_exit() and last == L.exit:
 		# On the exit too soon: it can't be come back to.
 		return true
-	var reach := {last: true}
+	# Each bash left in the tire armor lets one torn-up tile be crossed: `reach` is then every tile that can
+	# be got to over at most that many of them (generous, so never a false alarm).
+	var spare := int(st.get("armor", 0))
+	var reach := {last: 0}
 	var queue := [last]
 	while not queue.is_empty():
 		var t: Vector2i = queue.pop_back()
 		for d in LevelData.DIRS:
 			var n: Vector2i = t + d
-			if reach.has(n) or not L.is_road(n) or _used_up(n):
+			if not L.is_road(n):
 				continue
-			reach[n] = true
+			var cost: int = reach[t] + (1 if _used_up(n) else 0)
+			if cost > spare or (reach.has(n) and reach[n] <= cost):
+				continue
+			reach[n] = cost
 			queue.append(n)
+	if spare > 0 or (can_act and Sim.locker_here(L, st, last) >= 0):
+		# (The tile the van's on can be come back to as well. Or the van can use the locker it's stopped
+		# beside, and whatever's beside this tile gets another go: park a fragile package and the pickup
+		# here opens.)
+		last = Vector2i(-99, -99)
 	var fills: Array = st["fills"]
 	for h in L.houses.size():
 		if fills[h] < L.houses[h].order and not _touches(L.house_roads[h], reach, last):
@@ -278,8 +298,20 @@ func _touches(roads: Array, reach: Dictionary, last: Vector2i) -> bool:
 
 
 func _used_up(t: Vector2i) -> bool:
-	var v: int = _visits.get(t, 0)
-	return v >= (2 if L.bridges.has(t) else 1)
+	if L.rings.has(t):
+		return false
+	if L.rubble.has(t):
+		return true
+	if L.bridges.has(t):
+		return int(_axes.get(t, 0)) == 3
+	return int(_visits.get(t, 0)) >= 1
+
+
+## The bridges a route already driven has crossed, and which way.
+func _note_bridges(route: Array) -> void:
+	for i in range(1, route.size()):
+		if L.bridges.has(route[i]):
+			_axes[route[i]] = int(_axes.get(route[i], 0)) | (1 if (route[i] - route[i - 1]).x != 0 else 2)
 
 
 static func describe(L: LevelData, r: Dictionary) -> String:

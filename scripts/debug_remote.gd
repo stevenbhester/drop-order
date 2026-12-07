@@ -341,6 +341,14 @@ func _board(g: Game) -> Array:
 					t = "~"
 				elif L.works.has(p):
 					t = "c%d" % int(L.works[p])
+				elif L.rings.has(p):
+					t = "()"
+				elif L.rubble.has(p):
+					t = "X"
+				elif L.flips.has(p):
+					t = "%" + ("x" if driven.has(p) else "")
+				elif L.limits.has(p):
+					t = "m%d" % int(L.limits[p]) + ("x" if driven.has(p) else "")
 				if p == L.gift and not g.gift_taken:
 					t += "*"
 			else:
@@ -357,5 +365,7 @@ func _board(g: Game) -> Array:
 						t = "P[" + (hc.left(1) if hc != "" else " ") + "]"
 			row.append(t.rpad(5))
 		lines.append("  " + "".join(row))
-	lines.append("  (VAN the van; # road; x road already driven, gone; letter+number a house still owed that many of its colour, 'ok' done; * a present on the road; ^ v < > one-way; + bridge; =c gate; @ spinner; P[ ] parking locker, P[g] keeping a green)")
+	lines.append("  (VAN the van; # road; x road already driven, gone; letter+number a house still owed that many of its colour, 'ok' done; * a present on the road; ^ v < > one-way; + bridge; =c gate; @ spinner; () roundabout; X road torn up from the start; % tipper; mN weigh bridge; P[ ] parking locker, P[g] keeping a green)")
+	if L.armor > 0:
+		lines.append("TIRE ARMOR: %s" % ("a bash ready" if int(g.sim_state.get("armor", 0)) > 0 else "spent"))
 	return lines

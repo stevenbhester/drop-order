@@ -80,11 +80,13 @@ const CORE := {
 	11: {"buff": {"lights": 1, "undos": 2}},
 }
 ## What he loses at each boss on the main road, the first time: one of Hoardly Inc.'s fleet paint jobs
-## (Cosmetics), so beating him always wins something you can see.
+## (Cosmetics), or past job 111 one of the late trails, so beating him always wins something you can see.
 const LOOT := {
 	6: "hq_grey", 11: "hq_pinstripe", 16: "hq_boardroom", 20: "hq_gold_card", 28: "hq_funny_money", 32: "hq_velvet",
 	40: "hq_penthouse", 47: "hq_parachute", 54: "hq_shareholder", 61: "hq_offshore", 68: "hq_ticker", 75: "hq_bull",
 	83: "hq_monocle", 90: "hq_corner", 95: "hq_buyout", 100: "hq_baron",
+	# After the route: his wrecking crews' paint, then a trail that lives in the road at each zone's end.
+	111: "hq_wrecker", 122: "rats", 133: "kraken", 144: "vines", 156: "lightning", 169: "blackhole",
 }
 ## The story, in his own words: what he says going into each main-road fight the first time, and what he
 ## yells when he loses it. Every boss job is one HE booked, rigged so we'd fail it and give up, leaving
@@ -108,6 +110,13 @@ const STORY := {
 	90: ["From up here I see the whole town. Mine, all but one van. Fail this and it's all mine. Rate my view.", "My view! It's still got a van in it! WAAAH!"],
 	95: ["Every trick I've got, on one job. Nobody could finish it. Give up, NPC.", "That was everything! ...Almost. I'll be back. I never forget."],
 	100: ["The last mile. I made it impossible, so you'll finally quit. Then this town needs only Hoardly.", "Out of moves. And the town still has you. I'm going to SPACE. Forever. Don't follow me."],
+	# After the route: he's in orbit, and can't leave it alone.
+	111: ["Calling from ORBIT. My wrecking crews work remotely. They've torn up every road you need.", "You drove OVER it?! Is that allowed? Somebody check if that's allowed!"],
+	122: ["Hoardly loading ramps: every load arrives upside down. It's a FEATURE. Read the terms.", "FINE. I'm upside down too, you know. There's no up in space. It's AWFUL."],
+	133: ["I own the bridge. I own the bolts. I sold the bolts. Travel light, loser.", "It HELD?! I paid good money for that bridge to be terrible!"],
+	144: ["Two colours on one box. Twice the confusion, at no extra cost to ME.", "You sorted it?! I can't even sort my own socks up here. They FLOAT."],
+	156: ["Round and round you go. I designed that junction after my own career.", "I've been orbiting for WEEKS. Sixteen sunrises a day. I counted. I'm SO alone!"],
+	169: ["One more mile. I added it myself, from SPACE. Nobody goes the extra mile. Nobody.", "...Nice. No! NOT nice! Ugh. I'm coming home. Save me a parking spot. I'll consider paying."],
 }
 
 

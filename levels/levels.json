@@ -1727,6 +1727,1277 @@
         "#  #  @  #  #  #  #  #  #"
       ],
       "stack": ["green", "yellow", "blue", "blue", "yellow", "yellow", "green", "green", "green", "green", "green"]
+    },
+    {
+      "title": "Armor Up",
+      "hint": "Dispatch sent a thank-you. It's heavy and it clanks.",
+      "no_revisit": true,
+      "flavor": "intro",
+      "armor": 1,
+      "map": [
+        ". . . . # b",
+        "# S # # # #",
+        "b # . # . #",
+        ". # # # # #",
+        ". # r # . #",
+        ". # g # # #"
+      ],
+      "stack": ["green", "red", "blue", "blue"]
+    },
+    {
+      "title": "Bash",
+      "hint": "One bash a job. Straight across, never back.",
+      "no_revisit": true,
+      "flavor": "decoy",
+      "armor": 1,
+      "map": [
+        ". . . . . g",
+        ". . . # # #",
+        ". . # # b #",
+        ". # r # . #",
+        "# # # # # #",
+        ". # . # r #",
+        "g # # S # #"
+      ],
+      "stack": ["green", "red", "red", "blue", "green"]
+    },
+    {
+      "title": "Road Closed",
+      "hint": "The Baron's in space. His wrecking crews didn't get the memo.",
+      "no_revisit": true,
+      "flavor": "intro",
+      "armor": 1,
+      "map": [
+        ". # # # . .",
+        ". # . S . .",
+        ". # b # # #",
+        ". # # # g #",
+        ". # r # b #",
+        "# x # # . #"
+      ],
+      "stack": ["green", "blue", "red", "blue"]
+    },
+    {
+      "title": "Demolition Derby",
+      "hint": "They tore it up before you got here. Rude.",
+      "no_revisit": true,
+      "flavor": "twodoor",
+      "armor": 1,
+      "map": [
+        ". . # # # x .",
+        ". . . # . # r",
+        ". # # # # # .",
+        ". S . # . # b",
+        ". # # # . # #",
+        "# # y # r # .",
+        ". # # # # # .",
+        ". # b # g # r",
+        ". # # # # # ."
+      ],
+      "stack": ["blue", "red", "red", "green", "red", "blue", "yellow"]
+    },
+    {
+      "title": "False Alarm",
+      "hint": "Just because you can doesn't mean you should.",
+      "no_revisit": true,
+      "flavor": "breather",
+      "armor": 1,
+      "map": [
+        "b . # . .",
+        "# # S # #",
+        "v . # b #",
+        "# # # # #",
+        "# r # g #",
+        "# # # . .",
+        ". . g . ."
+      ],
+      "stack": ["blue", "green", "green", "red", "blue"]
+    },
+    {
+      "title": "Crumple Zone",
+      "hint": "Looks like a shortcut. Looks like.",
+      "no_revisit": true,
+      "flavor": "melter",
+      "armor": 1,
+      "map": [
+        "# # # # # #",
+        "# . # g g #",
+        "# x # # # #",
+        "# b r # b #",
+        "# # # # # #",
+        "# . g # . #",
+        "# . . # r #",
+        "S # # # # #"
+      ],
+      "stack": ["blue", "red", "green", "blue", "red", "green", "green"]
+    },
+    {
+      "title": "Pothole Season",
+      "hint": "The city fixes one pothole a year. This isn't the year.",
+      "no_revisit": true,
+      "flavor": "longcon",
+      "armor": 1,
+      "map": [
+        "# # # # # . .",
+        "# . # G # # #",
+        "# # S . # . .",
+        "# g # # # # g",
+        "# # # . y # #",
+        "# r # # # # .",
+        "# . # . . # .",
+        "# . # y y # .",
+        "# # # . . # #"
+      ],
+      "stack": ["yellow", "green", "yellow", "red", "yellow"]
+    },
+    {
+      "title": "Double Back",
+      "hint": "Your own tracks, one more time.",
+      "no_revisit": true,
+      "flavor": "knot",
+      "armor": 1,
+      "map": [
+        ". # # # # #",
+        "b # r # . #",
+        "# # # + # x",
+        ". # . # g #",
+        "g # . # b #",
+        ". # # # # #",
+        ". # r # . #",
+        "b # # # S #"
+      ],
+      "stack": ["blue", "green", "red", "green", "blue", "red", "blue"]
+    },
+    {
+      "title": "Rubble Trouble",
+      "hint": "Mind the stock. Mind the rocks.",
+      "no_revisit": true,
+      "flavor": "restock",
+      "armor": 1,
+      "map": [
+        "# # # # # # #",
+        "# r # b . G #",
+        "# . # # # # #",
+        "# . r # g . #",
+        "S # # # # # #",
+        "# . # r b . #",
+        "# g # . # G #",
+        "# # # # # # #"
+      ],
+      "stack": ["blue", "red", "blue", "red", "red"]
+    },
+    {
+      "title": "Hard Hat Area",
+      "hint": "Hard hats required. Hard thinking, too.",
+      "no_revisit": true,
+      "flavor": "melter",
+      "armor": 1,
+      "map": [
+        ". r # g . .",
+        "# # # # # #",
+        "# L # r . #",
+        "# L # # # #",
+        "S # # . b .",
+        "# b # # # #",
+        ". . g . . #",
+        "# # # # # #"
+      ],
+      "stack": ["blue", "green", "red", "red", "green", "blue"]
+    },
+    {
+      "title": "Wrecking Ball",
+      "hint": "The crew chief wants a word. He's bringing the crane.",
+      "no_revisit": true,
+      "challenge": true,
+      "flavor": "gauntlet",
+      "armor": 1,
+      "map": [
+        ". . . . . . . .",
+        "Y # # # # # # #",
+        "# # b # . # . #",
+        ". # # S # # # #",
+        ". # . . # r # y",
+        ". # # # # # # #",
+        ". # r . # b . #",
+        "# # # # # # # x",
+        ". . . # y Y y ."
+      ],
+      "stack": ["red", "yellow", "blue", "red", "blue"]
+    },
+    {
+      "title": "Tipping Point",
+      "hint": "Hoardly's loading ramps. Installed backwards, naturally.",
+      "no_revisit": true,
+      "flavor": "intro",
+      "armor": 1,
+      "map": [
+        "% # # S #",
+        "# g r # .",
+        "# # # # #",
+        "# . # g #",
+        "# # # # r",
+        ". # . # #"
+      ],
+      "stack": ["green", "red", "red", "green"]
+    },
+    {
+      "title": "Bottoms Up",
+      "hint": "Last in, first out. Until it isn't.",
+      "no_revisit": true,
+      "flavor": "decoy",
+      "armor": 1,
+      "map": [
+        ". # . # b # .",
+        ". # # # # # #",
+        ". x . # . . #",
+        "y # b # # # #",
+        ". % # # y . #",
+        "# # r # y g #",
+        ". # # # # # #",
+        ". # . S . . #",
+        ". # # # # # #"
+      ],
+      "stack": ["red", "yellow", "blue", "yellow", "yellow", "blue", "green"]
+    },
+    {
+      "title": "Flip Side",
+      "hint": "Everything you planned, upside down.",
+      "no_revisit": true,
+      "flavor": "longcon",
+      "armor": 1,
+      "map": [
+        ". Y r # . R",
+        "# # # # # #",
+        "% . S . y #",
+        "# # # # # #",
+        "# b # r g #",
+        "# # # # # #",
+        ". # g b # .",
+        ". # # # # ."
+      ],
+      "stack": ["blue", "green", "blue", "green", "red"]
+    },
+    {
+      "title": "Upside Town",
+      "hint": "Not every ramp wants a visitor.",
+      "no_revisit": true,
+      "flavor": "breather",
+      "armor": 1,
+      "map": [
+        ". # % # g",
+        ". # . # #",
+        "g # # # r",
+        "# # b # g",
+        ". # . # #",
+        ". # S # .",
+        "# # . . ."
+      ],
+      "stack": ["green", "blue", "green", "red", "green"]
+    },
+    {
+      "title": "Topsy-Turvy",
+      "hint": "Flip it once. Or was it twice?",
+      "no_revisit": true,
+      "flavor": "melter",
+      "armor": 1,
+      "map": [
+        "# # . r g #",
+        ". # # # # #",
+        ". # g # b #",
+        "# # # # # #",
+        "% . b # r #",
+        "# # # # # #",
+        "# . g # . #",
+        "# # . # S #"
+      ],
+      "stack": ["blue", "red", "green", "blue", "green", "red", "green"]
+    },
+    {
+      "title": "Pancake Stack",
+      "hint": "Fresh off the griddle, wrong way up.",
+      "no_revisit": true,
+      "flavor": "restock",
+      "armor": 1,
+      "map": [
+        "r . . . R .",
+        "# # # # # .",
+        "# b # y # .",
+        "# # # # # .",
+        "# y # r # b",
+        "# # # . # .",
+        "# . # r # .",
+        "# S % # # ."
+      ],
+      "stack": ["blue", "yellow", "red", "yellow", "blue", "red"]
+    },
+    {
+      "title": "Shake and Stir",
+      "hint": "The spinner swaps two. The ramp flips the lot.",
+      "no_revisit": true,
+      "flavor": "sorter",
+      "armor": 1,
+      "map": [
+        ". . # . # . #",
+        "# # @ # @ # #",
+        "# y . r # y #",
+        "# # # # # # #",
+        "b # . . # r #",
+        "b # S # # # %",
+        ". # . . # . .",
+        ". # # # # . ."
+      ],
+      "stack": ["red", "yellow", "blue", "red", "blue", "yellow"]
+    },
+    {
+      "title": "Somersault",
+      "hint": "Stick the landing.",
+      "no_revisit": true,
+      "flavor": "decoy",
+      "armor": 1,
+      "map": [
+        ". # # # # # b .",
+        "# r # b L # # #",
+        "# # # # # # r .",
+        "# . # L g # r .",
+        "# # # # g # . .",
+        "# . # . . # . .",
+        "# # % S # # # #",
+        ". g # . # . . .",
+        ". . # . . . . ."
+      ],
+      "stack": ["green", "blue", "green", "blue", "red", "red", "red", "green"]
+    },
+    {
+      "title": "Overturned",
+      "hint": "Park it, flip it, fetch it.",
+      "no_revisit": true,
+      "flavor": "melter",
+      "armor": 1,
+      "map": [
+        "# b g # . .",
+        "# # # # # #",
+        ". # L r . #",
+        "# # # # # #",
+        "g # . # b #",
+        "r # L # . S",
+        "# # # # # #",
+        ". . # . . b"
+      ],
+      "stack": ["red", "green", "blue", "blue", "red", "green", "blue"]
+    },
+    {
+      "title": "Heads or Tails",
+      "hint": "Two ways to call it.",
+      "no_revisit": true,
+      "flavor": "twin",
+      "armor": 1,
+      "map": [
+        "R # . . y g .",
+        "# # # # # # %",
+        "# r # . # R #",
+        "# . # g # b #",
+        "# # # # # # #",
+        "# g # . S . #",
+        "# . # r # . #",
+        ". # # . # # #"
+      ],
+      "stack": ["green", "yellow", "green", "green", "blue"]
+    },
+    {
+      "title": "Head Over Wheels",
+      "hint": "The Baron's calling from orbit. The signal's upside down too.",
+      "no_revisit": true,
+      "challenge": true,
+      "flavor": "gauntlet",
+      "armor": 1,
+      "map": [
+        "# r g b # . .",
+        "# # # # # # .",
+        "# . # r b # #",
+        "@ x % # # # .",
+        "# . . # . # #",
+        "# # # S # # r",
+        "# . b # R # .",
+        "# . g # . # #",
+        "# @ # # # # ."
+      ],
+      "stack": ["green", "red", "blue", "red", "green", "blue", "blue"]
+    },
+    {
+      "title": "Travel Light",
+      "hint": "The old wharf bridge creaks at anything heavy.",
+      "no_revisit": true,
+      "flavor": "intro",
+      "armor": 1,
+      "map": [
+        "#  #  #  #  #  #",
+        "#  r  g  #  .  m0",
+        "#  #  #  #  G  #",
+        "#  .  .  #  g  #",
+        "#  S  #  #  #  #",
+        ".  #  .  r  .  R"
+      ],
+      "stack": ["green", "red"]
+    },
+    {
+      "title": "One Too Many",
+      "hint": "The bridge keeper counts. Out loud.",
+      "no_revisit": true,
+      "flavor": "restock",
+      "armor": 1,
+      "map": [
+        "#  #  #  #  #  #  .",
+        "#  .  #  y  b  #  Y",
+        "#  #  #  #  #  #  .",
+        "#  g  #  .  r  #  .",
+        "#  r  #  #  #  #  #",
+        "#  #  #  .  B  #  g",
+        "S  .  #  m1 #  #  .",
+        "#  #  #  .  .  b  ."
+      ],
+      "stack": ["green", "red", "blue", "green", "red"]
+    },
+    {
+      "title": "Dead Weight",
+      "hint": "Lighten up.",
+      "no_revisit": true,
+      "flavor": "decoy",
+      "armor": 1,
+      "map": [
+        "R  r  b  B  .",
+        "#  #  #  #  #",
+        "#  .  #  r  #",
+        "#  .  #  b  #",
+        "#  #  #  #  #",
+        "#  .  m1 g  #",
+        "#  S  #  #  #"
+      ],
+      "stack": ["red", "green", "blue"]
+    },
+    {
+      "title": "Left Luggage",
+      "hint": "Leave something behind. Remember where.",
+      "no_revisit": true,
+      "flavor": "park",
+      "armor": 1,
+      "map": [
+        "#  #  .  .  #  y",
+        ".  #  #  #  #  #",
+        "y  #  b  #  g  #",
+        "#  #  #  #  r  #",
+        "#  L  L  #  #  #",
+        "#  r  #  #  y  #",
+        "#  .  .  #  .  #",
+        "#  m3 #  S  #  #"
+      ],
+      "stack": ["yellow", "green", "yellow", "yellow", "blue", "red", "red"]
+    },
+    {
+      "title": "Featherweight",
+      "hint": "It held yesterday.",
+      "no_revisit": true,
+      "flavor": "melter",
+      "armor": 1,
+      "map": [
+        "g  g  #  .  .  .  .",
+        "#  #  #  #  #  #  #",
+        "#  r  #  b  #  .  #",
+        "#  b  #  .  #  b  #",
+        "#  #  #  m4 #  #  #",
+        "#  R  #  .  S  .  #",
+        "#  .  #  g  #  .  #",
+        "#  #  #  #  #  #  #"
+      ],
+      "stack": ["green", "blue", "green", "green", "blue", "blue"]
+    },
+    {
+      "title": "Heavy Goods",
+      "hint": "Big loads, small bridges. What could go wrong.",
+      "no_revisit": true,
+      "flavor": "hoard",
+      "armor": 1,
+      "map": [
+        "#  #  #  #  #  #  .",
+        "#  y3 y  #  .  #  y2",
+        "#  #  #  #  #  #  .",
+        "#  .  #  .  .  #  .",
+        "S  #  #  #  #  #  .",
+        "#  .  #  r2 .  #  .",
+        "#  #  #  B3 .  #  .",
+        "b3 .  #  r  .  #  .",
+        ".  #  #  #  m1 #  ."
+      ],
+      "stack": ["red", "red", "red", "yellow", "yellow", "yellow", "yellow", "yellow", "yellow"]
+    },
+    {
+      "title": "Plank Walk",
+      "hint": "One plank at a time.",
+      "no_revisit": true,
+      "flavor": "longcon",
+      "armor": 1,
+      "map": [
+        ".  .  #  r  .  .",
+        "#  #  #  #  #  #",
+        "y  .  r  #  g  #",
+        "x  #  #  #  #  #",
+        "#  g  .  #  r  m4",
+        "#  #  #  #  #  #",
+        "#  y  Y  #  .  #",
+        "#  #  #  #  S  #"
+      ],
+      "stack": ["yellow", "green", "red", "red", "red", "green"]
+    },
+    {
+      "title": "Low Tide, Again",
+      "hint": "The fish market reopened. The bridge didn't get any stronger.",
+      "no_revisit": true,
+      "flavor": "breather",
+      "armor": 1,
+      "map": [
+        ".  #  #  #  #  #",
+        "#  #  b  #  .  #",
+        ".  #  .  m1 r  #",
+        "R  #  #  #  #  #",
+        "r  #  .  S  .  %",
+        "b  #  #  #  #  #",
+        ".  .  .  r  #  B"
+      ],
+      "stack": ["red", "blue", "red"]
+    },
+    {
+      "title": "Ballast",
+      "hint": "What you carry decides where you can go.",
+      "no_revisit": true,
+      "flavor": "melter",
+      "armor": 1,
+      "map": [
+        ".  .  .  #  #  #  g",
+        ".  .  .  #  b  #  #",
+        "b  #  #  #  #  #  B",
+        "#  #  b  #  .  S  #",
+        "g  #  #  #  L  #  .",
+        "r  #  g  #  #  #  #",
+        "#  #  G  #  .  #  .",
+        ".  .  #  #  m4 #  #"
+      ],
+      "stack": ["red", "green", "green", "blue", "blue"]
+    },
+    {
+      "title": "Tip the Scales",
+      "hint": "Flip the load, or lose some of it?",
+      "no_revisit": true,
+      "flavor": "knot",
+      "armor": 1,
+      "map": [
+        "% S # # # #",
+        "# . # B y #",
+        "# # # # r #",
+        "# g # . b #",
+        "# . # b . #",
+        "# # # # # #",
+        "# R r # b #",
+        "# # # # # #"
+      ],
+      "stack": ["green", "blue", "blue", "red", "yellow"]
+    },
+    {
+      "title": "Breaking Point",
+      "hint": "The Baron bought the bridge. Then he sold the bolts.",
+      "no_revisit": true,
+      "challenge": true,
+      "flavor": "gauntlet",
+      "armor": 1,
+      "map": [
+        ".  .  .  #  .  .  .  .",
+        ".  .  .  #  S  #  #  .",
+        ".  .  .  #  .  y  #  .",
+        ".  #  r  #  #  #  #  .",
+        "G  #  y  #  L  r  #  #",
+        "#  #  #  #  #  #  #  y",
+        "m2 g  L  #  r  .  #  b",
+        "#  #  #  #  x  #  #  .",
+        ".  .  .  .  #  .  B  ."
+      ],
+      "stack": ["red", "yellow", "red", "yellow", "red", "yellow"]
+    },
+    {
+      "title": "This Way Up",
+      "hint": "Fragile on top? Then nothing goes on top.",
+      "no_revisit": true,
+      "flavor": "intro",
+      "armor": 1,
+      "map": [
+        ". . # # S",
+        ". . # g #",
+        "b # # # #",
+        "# # B . #",
+        "r # # # #",
+        ". . . g ."
+      ],
+      "stack": ["red!", "green", "green!"]
+    },
+    {
+      "title": "Handle With Care",
+      "hint": "The pickup stays shut till the glass is gone.",
+      "no_revisit": true,
+      "flavor": "decoy",
+      "armor": 1,
+      "map": [
+        "G # # S # #",
+        ". # y # . #",
+        "# # . # # #",
+        "g # y # b #",
+        "# # # # # #",
+        ". # r # Y #",
+        "# # y # # #",
+        ". # . . # g"
+      ],
+      "stack": ["yellow", "green!", "yellow!", "red", "blue"]
+    },
+    {
+      "title": "Eggshells",
+      "hint": "Tread lightly. Load later.",
+      "no_revisit": true,
+      "flavor": "twodoor",
+      "armor": 1,
+      "map": [
+        "#  #  #  #  S  #  #",
+        "#  r  .  y  #  .  #",
+        "#  #  #  #  #  .  #",
+        "#  B! #  g  #  #  .",
+        "#  #  #  r  #  b  .",
+        "#  .  #  #  #  g  .",
+        "#  .  #  b  #  G  .",
+        "#  #  #  #  #  .  ."
+      ],
+      "stack": ["green", "blue", "red!", "red", "yellow"]
+    },
+    {
+      "title": "Bubble Wrap",
+      "hint": "Pop, pop, pop. Very relaxing.",
+      "no_revisit": true,
+      "flavor": "breather",
+      "armor": 1,
+      "map": [
+        ".  .  r  #  .",
+        ".  #  #  #  b",
+        "#  #  B! #  g",
+        "g  #  #  S  #",
+        "#  #  .  #  .",
+        ".  #  #  #  .",
+        ".  .  .  .  ."
+      ],
+      "stack": ["red", "green", "green!"]
+    },
+    {
+      "title": "Glass Half Full",
+      "hint": "Deliver the glass, then load up. Or don't.",
+      "no_revisit": true,
+      "flavor": "melter",
+      "armor": 1,
+      "map": [
+        "# # # # # #",
+        "# b # g R #",
+        "# # # # # #",
+        "# G # r b #",
+        "# # # # # #",
+        "# r # . r #",
+        "# . # . # #",
+        "# # # # S ."
+      ],
+      "stack": ["red", "blue!", "blue!", "red"]
+    },
+    {
+      "title": "Do Not Stack",
+      "hint": "Nothing stacks on a vase. Not even a box.",
+      "no_revisit": true,
+      "flavor": "restock",
+      "armor": 1,
+      "map": [
+        "# # . # # # .",
+        "# . R # . # g",
+        "# # # # # # #",
+        "r # g # . S .",
+        ". # # # # # .",
+        "r # . # r # .",
+        ". # # # # # .",
+        ". # . R # b ."
+      ],
+      "stack": ["blue!", "red", "green!", "green"]
+    },
+    {
+      "title": "Fine China",
+      "hint": "Swap it under, and the pickups open again.",
+      "no_revisit": true,
+      "flavor": "sorter",
+      "armor": 1,
+      "map": [
+        ". S # # # # #",
+        ". # . . # b #",
+        ". # g . # b #",
+        ". # # # # # #",
+        "# # y . # Y #",
+        "G # # # # # #",
+        ". # g . @ . #",
+        "# # # . # b #",
+        ". y # # # # #"
+      ],
+      "stack": ["blue", "yellow", "green!", "blue", "blue"]
+    },
+    {
+      "title": "Shatterproof",
+      "hint": "Flip the load and the glass goes to the bottom.",
+      "no_revisit": true,
+      "flavor": "decoy",
+      "armor": 1,
+      "map": [
+        "# # # # # # # #",
+        "# . r # y # b #",
+        "# . . # r # Y #",
+        "# S # # # # y #",
+        "# . . . g # B #",
+        "# . # y . # # #",
+        "# # # # % # . #",
+        ". % . # . # b #",
+        "# # # # # # # #"
+      ],
+      "stack": ["yellow", "red!", "yellow", "blue!", "green!", "red"]
+    },
+    {
+      "title": "Kid Gloves",
+      "hint": "Somebody has to hold the vase for a while.",
+      "no_revisit": true,
+      "flavor": "park",
+      "armor": 1,
+      "map": [
+        "#  #  #  #  #  #  #",
+        "#  B  b  #  Y! y  #",
+        "#  #  #  #  #  #  #",
+        "y  #  .  m0 g  #  L",
+        ".  #  g  #  #  #  #",
+        "#  .  .  #  .  .  #",
+        "#  .  y  #  .  .  #",
+        "S  #  #  #  #  #  #"
+      ],
+      "stack": ["green", "green", "yellow", "yellow"]
+    },
+    {
+      "title": "Crystal Clear",
+      "hint": "Fragile is a shield, if you're careful.",
+      "no_revisit": true,
+      "flavor": "melter",
+      "armor": 1,
+      "map": [
+        "b # g . b . #",
+        "# # # # # # #",
+        "# G # r # . #",
+        "# # # # # b #",
+        "# . g . # B #",
+        "# . # # x # #",
+        "# . # g # . S",
+        "# # # # # # #"
+      ],
+      "stack": ["green", "red", "blue", "blue!", "green!"]
+    },
+    {
+      "title": "Bull in a China Shop",
+      "hint": "The Baron ordered a crystal chandelier. Good luck.",
+      "no_revisit": true,
+      "challenge": true,
+      "flavor": "gauntlet",
+      "armor": 1,
+      "map": [
+        ".  x  #  #  #  #  #",
+        "#  #  .  #  r  .  #",
+        "g  #  b  #  .  .  #",
+        "#  #  #  S  #  #  #",
+        "#  .  .  #  R  r  #",
+        "#  G! r  #  .  b  #",
+        "%  #  #  #  #  #  #",
+        "#  b  #  .  #  g  #",
+        "#  #  #  #  #  #  #"
+      ],
+      "stack": ["blue", "red", "blue!", "green", "blue", "red!"]
+    },
+    {
+      "title": "Roundabout",
+      "hint": "The one junction the wrecking crews can't break.",
+      "no_revisit": true,
+      "flavor": "intro",
+      "armor": 1,
+      "map": [
+        ".  g  .  r  #  .",
+        "#  #  #  #  #  #",
+        "#  .  b  #  .  #",
+        "#  #  #  () #  #",
+        ".  b  .  S  .  #",
+        ".  #  #  #  #  #"
+      ],
+      "stack": ["red", "blue", "green", "blue"]
+    },
+    {
+      "title": "Going in Circles",
+      "hint": "In by one road, out by another.",
+      "no_revisit": true,
+      "flavor": "decoy",
+      "armor": 1,
+      "map": [
+        "#  #  g  y  #  .  .",
+        ".  #  #  #  #  #  #",
+        "#  .  #  .  #  b  #",
+        "#  #  () #  #  g  #",
+        "#  .  #  .  S  .  #",
+        "#  .  #  b  #  .  #",
+        "#  #  #  #  #  #  #",
+        "#  g  #  .  r  .  #",
+        "#  #  #  #  #  #  #"
+      ],
+      "stack": ["green", "red", "green", "yellow", "blue", "green", "blue"]
+    },
+    {
+      "title": "Second Exit",
+      "hint": "Take the second exit. No, the other second exit.",
+      "no_revisit": true,
+      "flavor": "knot",
+      "armor": 1,
+      "map": [
+        ".  #  #  #  #  #",
+        ".  v  g  #  r  #",
+        ".  #  .  () >  #",
+        "y  #  .  S  .  #",
+        "r  #  #  #  #  #",
+        ".  #  y  r  y  #",
+        ".  #  #  #  #  #",
+        ".  #  .  .  .  ."
+      ],
+      "stack": ["green", "yellow", "red", "yellow", "red", "yellow", "red"]
+    },
+    {
+      "title": "Merry-Go-Round",
+      "hint": "Round and round. The roads in still crumble.",
+      "no_revisit": true,
+      "flavor": "breather",
+      "armor": 1,
+      "map": [
+        "#  #  S  #  #  .",
+        "#  r  #  .  #  .",
+        "#  #  () #  #  g",
+        ".  .  #  b  #  #",
+        ".  r  #  #  #  .",
+        "#  #  #  .  #  #",
+        "#  g  #  #  #  ."
+      ],
+      "stack": ["green", "red", "red", "green", "blue"]
+    },
+    {
+      "title": "Orbit",
+      "hint": "The Baron's up there doing laps too.",
+      "no_revisit": true,
+      "flavor": "melter",
+      "armor": 1,
+      "map": [
+        ".  .  .  .  #  #  #",
+        ".  #  .  #  #  r  #",
+        ".  #  b  #  g  .  #",
+        "#  #  #  #  #  #  #",
+        "b  #  .  b  #  .  S",
+        "#  #  #  #  #  #  ()",
+        ".  #  r  g  #  .  #",
+        ".  #  #  #  #  #  #"
+      ],
+      "stack": ["red", "blue", "green", "blue", "blue", "red", "green"]
+    },
+    {
+      "title": "Ring Road",
+      "hint": "Every road leads to the ring.",
+      "no_revisit": true,
+      "flavor": "twodoor",
+      "armor": 1,
+      "map": [
+        "#  #  #  #  #  #",
+        "#  .  .  #  g  #",
+        "() #  #  #  g  #",
+        "S  .  .  #  #  #",
+        "#  #  #  #  Y  #",
+        "#  .  y  #  g  #",
+        "#  r  b  #  r  #",
+        "#  #  #  #  #  #"
+      ],
+      "stack": ["green", "green", "red", "blue", "red!", "green"]
+    },
+    {
+      "title": "Yield",
+      "hint": "Give way to better ideas.",
+      "no_revisit": true,
+      "flavor": "restock",
+      "armor": 1,
+      "map": [
+        ".  .  .  #  .  G  g",
+        ".  #  #  #  #  #  #",
+        "g  #  .  .  #  y  #",
+        "r  #  #  S  () .  #",
+        "#  #  .  .  #  r  #",
+        "b  #  #  #  #  #  #",
+        ".  #  g  #  .  .  #",
+        ".  #  #  #  #  #  #"
+      ],
+      "stack": ["yellow", "red", "green", "red", "blue", "green"]
+    },
+    {
+      "title": "Spin Cycle",
+      "hint": "Round the ring, through the spinner, over the ramp.",
+      "no_revisit": true,
+      "flavor": "sorter",
+      "armor": 1,
+      "map": [
+        ".  .  #  #  #  %  .",
+        ".  .  r  #  .  #  .",
+        "@  #  #  #  #  #  #",
+        "#  y  .  #  r  #  .",
+        "#  .  .  %  .  #  .",
+        "() S  #  #  #  #  .",
+        "@  .  g  #  y  #  .",
+        "#  #  #  #  #  #  .",
+        "#  y  b  r  #  .  ."
+      ],
+      "stack": ["red", "yellow", "green", "blue", "yellow", "red", "yellow", "red"]
+    },
+    {
+      "title": "Circular Argument",
+      "hint": "You've been here before. You'll be here again.",
+      "no_revisit": true,
+      "flavor": "decoy",
+      "armor": 1,
+      "map": [
+        "#  #  #  #  #  #",
+        "#  .  r  #  .  #",
+        "#  #  #  .  r  #",
+        "#  y  #  #  #  ()",
+        "m2 r  #  Y  .  S",
+        "#  #  #  #  #  #",
+        "B  y  #  b  y  #",
+        "#  #  #  #  #  #"
+      ],
+      "stack": ["red", "yellow", "yellow", "red", "red"]
+    },
+    {
+      "title": "Lap of Honour",
+      "hint": "Park it and come back around.",
+      "no_revisit": true,
+      "flavor": "melter",
+      "armor": 1,
+      "map": [
+        "#  #  #  #  #  #",
+        "#  g  g  #  .  #",
+        "#  #  #  () #  #",
+        "#  b  b  #  r  b",
+        "#  .  .  #  r  .",
+        "#  S  #  #  #  #",
+        "#  .  L  #  .  #",
+        "#  #  #  #  #  #"
+      ],
+      "stack": ["blue", "green", "green", "red", "blue", "red", "blue"]
+    },
+    {
+      "title": "Full Circle",
+      "hint": "Two ways round.",
+      "no_revisit": true,
+      "flavor": "twin",
+      "armor": 1,
+      "map": [
+        ".  .  b  .  .  .  .",
+        "S  #  #  #  #  #  #",
+        "#  .  #  .  #  y  #",
+        "#  .  #  .  #  y  #",
+        "#  #  #  #  () #  #",
+        ".  g  #  .  #  g  #",
+        ".  #  #  #  #  #  #",
+        ".  .  G  .  .  B! b",
+        ".  .  .  .  .  .  ."
+      ],
+      "stack": ["yellow", "green", "yellow", "blue!"]
+    },
+    {
+      "title": "Centrifuge",
+      "hint": "Hoardly's traffic plan: everyone goes round until they quit.",
+      "no_revisit": true,
+      "challenge": true,
+      "flavor": "gauntlet",
+      "armor": 1,
+      "map": [
+        ".  #  y  #  .  .  .",
+        "#  #  #  %  #  #  .",
+        "#  .  S  .  g  #  #",
+        "#  #  () #  #  #  y",
+        "#  Y! #  .  .  #  .",
+        "#  g  #  y  .  #  .",
+        "#  #  #  #  #  #  #",
+        "b  B  #  r  g  #  .",
+        ".  .  #  .  .  .  ."
+      ],
+      "stack": ["yellow", "green", "red", "green!", "yellow", "green"]
+    },
+    {
+      "title": "Overtime",
+      "hint": "The route's done. The orders didn't stop.",
+      "no_revisit": true,
+      "flavor": "decoy",
+      "armor": 1,
+      "map": [
+        "B # # # # # % #",
+        ". # . # p # . #",
+        "b # . # # # . #",
+        "# # y # . # # #",
+        "Y # . # # # r #",
+        "y # g # . # p #",
+        ". # # S # # # #",
+        ". . . # r # g #",
+        "# # # # . # # #",
+        ". . . # . # . p",
+        ". . . # # # p ."
+      ],
+      "stack": ["red", "purple", "green", "purple", "red", "yellow", "green", "purple", "purple"]
+    },
+    {
+      "title": "Double Shift",
+      "hint": "Time and a half. Trouble and a half.",
+      "no_revisit": true,
+      "flavor": "twodoor",
+      "armor": 1,
+      "map": [
+        "#  #  #  #  #  #  #  #  #",
+        ".  #  Y! #  p  y  .  #  .",
+        "p  #  .  () #  #  #  #  .",
+        "b  #  .  #  .  #  .  #  #",
+        ".  #  #  #  #  () #  #  r",
+        "#  S  .  #  r  #  b  #  #",
+        ".  #  #  #  #  #  #  #  .",
+        "#  #  .  p  #  .  .  #  p",
+        ".  #  #  #  #  #  #  #  .",
+        ".  R  .  .  g  #  .  .  ."
+      ],
+      "stack": ["red", "purple", "green", "purple!", "blue", "purple!", "purple", "blue"]
+    },
+    {
+      "title": "Red Herring",
+      "hint": "Something here is lying to you.",
+      "no_revisit": true,
+      "flavor": "melter",
+      "armor": 1,
+      "map": [
+        "#  #  #  #  #  #  #",
+        "#  g  #  .  #  .  S",
+        "#  r  #  #  #  #  #",
+        "#  .  #  .  #  g  #",
+        "#  #  #  g  #  #  .",
+        "#  b  #  #  #  B  .",
+        "m3 r  #  B  #  .  #",
+        "#  .  #  b  #  #  #",
+        "#  #  #  #  #  .  #"
+      ],
+      "stack": ["green", "green", "red", "red", "green"]
+    },
+    {
+      "title": "Stock Flip",
+      "hint": "Buy low, flip high.",
+      "no_revisit": true,
+      "flavor": "restock",
+      "armor": 1,
+      "map": [
+        "# b . . b . . B",
+        "# # # # # # # #",
+        "# g # r # . . #",
+        "# # # # # # # S",
+        "b # . g # . b #",
+        "# # # # # # # #",
+        ". # g . # . . %",
+        "# % . p # g . #",
+        ". # # # # # # #",
+        ". # r . # . . .",
+        ". # # # # # # ."
+      ],
+      "stack": ["red", "purple", "green!", "blue", "red", "green", "blue", "green", "green", "blue"]
+    },
+    {
+      "title": "Tangle",
+      "hint": "One long drive. One bash. No slack.",
+      "no_revisit": true,
+      "flavor": "knot",
+      "armor": 1,
+      "map": [
+        "#  .  .  .  .  .  .  .  .",
+        "#  #  #  #  #  #  p  .  .",
+        "S  .  #  g  r  #  y  g  .",
+        "#  #  #  #  #  #  #  #  .",
+        "#  g  #  y  .  #  .  #  .",
+        "#  .  #  .  .  #  .  #  .",
+        "#  #  () #  () #  #  #  .",
+        ".  p  #  r  #  b  .  #  #",
+        ".  .  #  #  #  #  #  #  .",
+        ".  .  .  .  p  #  .  .  ."
+      ],
+      "stack": ["green", "purple", "yellow", "red", "yellow", "green", "blue", "purple", "red", "purple", "green"]
+    },
+    {
+      "title": "Shuffle Deluxe",
+      "hint": "Every way of changing the order, on one map.",
+      "no_revisit": true,
+      "flavor": "sorter",
+      "armor": 1,
+      "map": [
+        ". . . y . . . .",
+        "# # # # # # # #",
+        "# . g # Y . S .",
+        "# @ # # # # # #",
+        "# . y # . . # .",
+        "@ . r # g B # .",
+        "# # # # # # % .",
+        "# y y # b r # .",
+        "# . # # # # # R",
+        "# # # . r # . ."
+      ],
+      "stack": ["red", "yellow", "green", "yellow", "red", "green", "yellow!"]
+    },
+    {
+      "title": "Lost and Found",
+      "hint": "Leave it, cross it, fetch it.",
+      "no_revisit": true,
+      "flavor": "melter",
+      "armor": 1,
+      "map": [
+        ".  .  #  #  #  #  .",
+        "#  .  .  #  .  S  .",
+        "#  #  g  #  #  #  .",
+        "#  r  b  #  .  #  #",
+        "#  m1 #  #  #  #  b",
+        "#  .  L  #  g  #  .",
+        "#  #  #  #  #  #  G!",
+        "#  R  r  #  .  #  .",
+        "#  #  #  #  #  #  ."
+      ],
+      "stack": ["red", "green!", "blue", "blue"]
+    },
+    {
+      "title": "Freight Train",
+      "hint": "The warehouse is generous. The bridge is not.",
+      "no_revisit": true,
+      "flavor": "hoard",
+      "armor": 1,
+      "map": [
+        ".  #  #  #  .  .  #  .  .",
+        ".  #  .  #  #  #  S  #  b2",
+        ".  #  .  #  g  #  .  #  #",
+        "g4 #  #  #  #  #  #  #  .",
+        "#  #  y  .  Y  #  b2 .  #",
+        ".  #  #  #  #  () #  #  #",
+        ".  #  .  #  g  .  #  .  #",
+        "#  #  .  #  .  b4 #  y4 .",
+        ".  #  #  #  #  #  #  #  b",
+        "#  #  R3 .  #  .  B5 #  .",
+        ".  #  #  #  () #  #  #  #",
+        ".  r3 .  r2 #  .  #  Y4 ."
+      ],
+      "stack": ["blue", "green", "red", "red", "green", "green", "green", "green", "green", "blue", "blue", "blue"]
+    },
+    {
+      "title": "Stunt Driver",
+      "hint": "Don't try this at home.",
+      "no_revisit": true,
+      "flavor": "decoy",
+      "armor": 1,
+      "map": [
+        "#  .  y  #  .  b  #  .",
+        "#  #  #  #  #  #  #  #",
+        ".  #  .  .  #  .  #  y",
+        ".  #  #  #  %  .  #  .",
+        ".  #  g  g  #  r  #  .",
+        "%  #  #  #  #  #  #  g",
+        ".  #  y  .  #  .  #  .",
+        "#  () #  #  () #  #  y",
+        ".  S  .  .  #  b  #  #",
+        ".  #  #  #  #  #  #  ."
+      ],
+      "stack": ["green", "yellow", "yellow", "blue", "yellow", "green", "red", "green", "yellow", "blue"]
+    },
+    {
+      "title": "Brain Freeze",
+      "hint": "Small map. Big headache.",
+      "no_revisit": true,
+      "flavor": "melter",
+      "armor": 1,
+      "map": [
+        "#  #  #  #  #  .  .",
+        "#  g  #  R! #  #  .",
+        "#  r  #  g  .  %  #",
+        "#  #  #  #  #  #  b",
+        "#  B  #  .  b  #  r",
+        "#  #  #  #  x  #  .",
+        "#  .  #  r  .  S  #",
+        "#  #  #  #  #  #  ."
+      ],
+      "stack": ["blue", "red", "green", "green!", "red"]
+    },
+    {
+      "title": "The Scenic Route",
+      "hint": "Slow down. It's all in the order.",
+      "no_revisit": true,
+      "flavor": "longcon",
+      "armor": 1,
+      "map": [
+        "#  #  () #  #  #  m4 #  #",
+        "r  Y! #  .  .  #  y  #  b",
+        "#  #  #  #  #  #  #  #  r",
+        "#  .  .  #  p  #  b  #  .",
+        "#  #  #  () #  #  y  #  #",
+        "#  .  #  .  b  #  .  #  .",
+        "#  #  #  #  #  #  #  #  .",
+        "#  .  b  B! .  #  .  #  p",
+        "#  g  .  .  .  #  .  #  #",
+        "S  #  #  #  #  #  #  #  ."
+      ],
+      "stack": ["purple", "blue", "red", "blue", "red", "purple", "yellow", "blue", "green"]
+    },
+    {
+      "title": "Second Wind",
+      "hint": "Nearly there. Nearly.",
+      "no_revisit": true,
+      "flavor": "restock",
+      "armor": 1,
+      "map": [
+        "#  () #  #  #  #  #  y",
+        "p  #  r  #  .  g  #  .",
+        "g  #  #  #  R! #  #  .",
+        "#  #  .  #  .  .  #  #",
+        "r  #  #  #  #  #  %  .",
+        "y  #  g  #  Y  .  #  #",
+        "p  #  #  #  #  #  #  .",
+        ".  #  .  #  .  .  #  .",
+        ".  #  y  #  .  p  #  .",
+        "#  #  #  () S  #  #  P!"
+      ],
+      "stack": ["green", "yellow", "red!", "purple", "green", "yellow", "green", "purple"]
+    },
+    {
+      "title": "Nice.",
+      "hint": "The extra mile. Nobody asked you to. You did it anyway.",
+      "no_revisit": true,
+      "challenge": true,
+      "flavor": "gauntlet",
+      "armor": 1,
+      "map": [
+        ".  #  #  #  S  .  #  .",
+        ".  .  #  y  #  .  #  #",
+        ".  b  #  .  .  p  .  #",
+        ".  #  () #  #  #  #  #",
+        ".  p  #  .  b  #  g  #",
+        "#  #  #  #  #  #  #  #",
+        "#  B  #  g  #  .  B  #",
+        "#  #  #  #  () #  #  #",
+        "%  .  #  .  #  r  .  #",
+        "#  #  #  #  #  #  #  #",
+        ".  #  b  #  .  p  .  ."
+      ],
+      "stack": ["blue", "red", "purple!", "purple", "green", "green", "purple!", "yellow"]
     }
   ]
 }

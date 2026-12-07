@@ -127,8 +127,98 @@ T = {
   100: ("hoard", "end", "1w gate hub wh xN", "warehouse"),
 }
 
+# Jobs 101-169: after the route. The van has TIRE ARMOR from here on (one bash over torn-up road a job),
+# and every job is built knowing it: n: (flavour, tier, mechanics, must-matter, bash, title).
+#   bash 1: the job can't be won without the bash.  bash 2: a mislead: the bash is tempting and never helps.
+# New mechanics: rub torn-up road (x), tip tipper (%), weigh weigh bridge (mN), frag fragile packages
+# ("red!": while one is on top the van loads nothing; it needs pickups, so it always comes with pick), ring
+# roundabout. Each zone brings one in, shows it off on the next job, and ends on a boss. (Two-tone packages and
+# duplexes had the Glassworks jobs until 28 Nov: Steven, "it reintroduces the counting package colours vs
+# buildings mechanic".)
+T2 = {
+  # Wreckers' Row: tire armor, then road torn up before you got there
+  101: ("intro", "easy", "", "armor", 1, "Armor Up"),
+  102: ("decoy", "easy", "", "armor", 1, "Bash"),
+  103: ("intro", "easy", "rub", "armor rubble", 1, "Road Closed"),
+  104: ("twodoor", "medium", "rub", "rubble", 1, "Demolition Derby"),
+  105: ("breather", "easy", "rub 1w", "", 2, "False Alarm"),
+  106: ("decoy", "melter", "rub", "", 1, "Crumple Zone"),
+  107: ("longcon", "medium", "rub pick", "pickup", 2, "Pothole Season"),
+  108: ("knot", "medium", "rub br", "", 1, "Double Back"),
+  109: ("restock", "medium", "rub pick", "pickup", 1, "Rubble Trouble"),
+  110: ("twodoor", "melter", "rub lock", "", 2, "Hard Hat Area"),
+  111: ("gauntlet", "hard", "rub 1w pick", "rubble", 1, "Wrecking Ball"),
+  # Tipping Point: the tipper
+  112: ("intro", "easy", "tip", "tipper", 2, "Tipping Point"),
+  113: ("decoy", "medium", "tip rub", "tipper", 1, "Bottoms Up"),
+  114: ("longcon", "medium", "tip pick", "tipper pickup", 1, "Flip Side"),
+  115: ("breather", "easy", "tip", "", 2, "Upside Town"),
+  116: ("twodoor", "melter", "tip", "tipper", 1, "Topsy-Turvy"),
+  117: ("restock", "medium", "tip pick rub", "tipper", 2, "Pancake Stack"),
+  118: ("sorter", "medium", "tip hub", "tipper", 1, "Shake and Stir"),
+  119: ("decoy", "hard", "tip lock rub", "tipper", 1, "Somersault"),
+  120: ("park", "melter", "tip lock", "", 2, "Overturned"),
+  121: ("twin", "medium", "tip pick", "tipper", 1, "Heads or Tails"),
+  122: ("gauntlet", "hard", "tip hub pick rub", "tipper", 1, "Head Over Wheels"),
+  # Rickety Wharf: the weigh bridge
+  123: ("intro", "easy", "weigh pick", "weigh", 2, "Travel Light"),
+  124: ("restock", "medium", "weigh pick", "weigh", 1, "One Too Many"),
+  125: ("decoy", "easy", "weigh pick", "weigh", 2, "Dead Weight"),
+  126: ("park", "medium", "weigh lock", "weigh", 1, "Left Luggage"),
+  127: ("twodoor", "melter", "weigh pick", "weigh", 1, "Featherweight"),
+  128: ("hoard", "medium", "weigh wh xN", "weigh warehouse", 2, "Heavy Goods"),
+  129: ("longcon", "medium", "weigh pick rub", "weigh", 1, "Plank Walk"),
+  130: ("breather", "easy", "weigh tip pick", "weigh", 2, "Low Tide, Again"),
+  131: ("decoy", "melter", "weigh lock pick", "weigh", 1, "Ballast"),
+  132: ("knot", "medium", "weigh tip pick", "tipper", 2, "Tip the Scales"),
+  133: ("gauntlet", "hard", "weigh pick lock rub", "weigh", 1, "Breaking Point"),
+  # Glassworks: fragile packages
+  134: ("intro", "easy", "frag pick", "fragile", 2, "This Way Up"),
+  135: ("decoy", "medium", "frag pick", "fragile", 1, "Handle With Care"),
+  136: ("twodoor", "medium", "frag pick rub", "fragile", 2, "Eggshells"),
+  137: ("breather", "easy", "frag pick", "fragile", 1, "Bubble Wrap"),
+  138: ("longcon", "melter", "frag pick", "fragile", 1, "Glass Half Full"),
+  139: ("restock", "medium", "frag pick gate", "fragile", 2, "Do Not Stack"),
+  140: ("sorter", "medium", "frag pick hub", "fragile", 1, "Fine China"),
+  141: ("decoy", "hard", "frag pick tip", "fragile tipper", 2, "Shatterproof"),
+  142: ("park", "medium", "frag pick lock weigh", "fragile", 1, "Kid Gloves"),
+  143: ("twodoor", "melter", "frag pick rub", "fragile", 1, "Crystal Clear"),
+  144: ("gauntlet", "hard", "frag pick tip rub", "fragile", 1, "Bull in a China Shop"),
+  # Ring Road: the roundabout
+  145: ("intro", "easy", "ring", "roundabout", 2, "Roundabout"),
+  146: ("decoy", "medium", "ring", "roundabout", 1, "Going in Circles"),
+  147: ("knot", "medium", "ring 1w", "roundabout", 1, "Second Exit"),
+  148: ("breather", "easy", "ring rub", "roundabout", 1, "Merry-Go-Round"),
+  149: ("longcon", "melter", "ring", "roundabout", 1, "Orbit"),
+  150: ("twodoor", "medium", "ring frag pick", "roundabout fragile", 1, "Ring Road"),
+  151: ("restock", "medium", "ring pick", "roundabout", 1, "Yield"),
+  152: ("sorter", "hard", "ring hub tip", "roundabout", 1, "Spin Cycle"),
+  153: ("decoy", "medium", "ring weigh pick", "weigh", 1, "Circular Argument"),
+  154: ("park", "melter", "ring lock", "roundabout", 1, "Lap of Honour"),
+  155: ("twin", "medium", "ring frag pick", "roundabout", 2, "Full Circle"),
+  156: ("gauntlet", "hard", "ring tip frag pick rub", "roundabout", 1, "Centrifuge"),
+  # The Extra Mile: everything, on bigger maps
+  157: ("decoy", "end", "rub tip pick", "tipper", 1, "Overtime"),
+  158: ("twodoor", "end", "ring frag pick", "roundabout fragile", 2, "Double Shift"),
+  159: ("longcon", "melter", "weigh pick rub", "weigh", 2, "Red Herring"),
+  160: ("restock", "end", "tip frag pick", "tipper", 1, "Stock Flip"),
+  161: ("knot", "end", "ring rub 1w", "roundabout", 1, "Tangle"),
+  162: ("sorter", "end", "hub tip frag pick", "fragile", 2, "Shuffle Deluxe"),
+  163: ("park", "melter", "lock weigh frag pick", "weigh", 1, "Lost and Found"),
+  164: ("hoard", "end", "wh xN weigh ring", "warehouse", 2, "Freight Train"),
+  165: ("decoy", "end", "ring tip rub", "tipper roundabout", 1, "Stunt Driver"),
+  166: ("twodoor", "melter", "frag pick tip rub", "fragile", 1, "Brain Freeze"),
+  167: ("longcon", "end", "ring weigh pick frag", "weigh", 2, "The Scenic Route"),
+  168: ("restock", "end", "ring tip frag pick rub", "roundabout tipper", 1, "Second Wind"),
+  169: ("gauntlet", "end", "ring tip frag weigh pick rub", "roundabout tipper", 1, "Nice."),
+}
+LAST = max(T2)
+BOSSES2 = (111, 122, 133, 144, 156, 169)      # each zone's last job (RoadMap.REGIONS)
+for n, row in T2.items():
+    T[n] = row[:4]
+
 def part(n):
-    return 1 if n <= 20 else 2 if n <= 40 else 3 if n <= 68 else 4 if n <= 90 else 5
+    return 1 if n <= 20 else 2 if n <= 40 else 3 if n <= 68 else 4 if n <= 90 else 5 if n <= 100 else 6 if n <= 156 else 7
 
 def player(n):       # 0 new (hasn't learned the single-door signal), 1 regular, 2 expert
     return 0 if n <= 12 else 1 if n <= 60 else 2
@@ -162,8 +252,14 @@ BANDS = {
     4: {"intro": band((1.0, 2.4), 12, 0.5, 3.5), "easy": band((2.1, 3.6), 20, 0.3, 5.0), "medium": band((5.0, 7.5), 52, 0.1, 14.0),
         "hard": band((9.5, 14.0), 110, 0.03, 24.0), "melter": band((8.0, 12.5), 85, 0.02, 23.0)},
     5: {"end": band((12.0, 18.0), 180, 0.02, 32.0), "melter": band((10.0, 14.0), 110, 0.02, 24.0)},
+    # After the route (101 on). The same asks as part 4: whoever's here is an expert, but the armor and each
+    # zone's new piece are new to them. NOT YET CALIBRATED against a playtest: a bash to spare adds plans to
+    # hold, and nobody has said how that feels.
+    6: {"intro": band((1.0, 2.4), 12, 0.5, 3.5), "easy": band((2.1, 3.6), 20, 0.3, 5.0), "medium": band((5.0, 7.5), 52, 0.1, 14.0),
+        "hard": band((9.5, 14.0), 110, 0.03, 24.0), "melter": band((8.0, 12.5), 85, 0.02, 23.0)},
+    7: {"end": band((12.0, 18.0), 180, 0.02, 32.0), "melter": band((10.0, 14.0), 110, 0.02, 24.0)},
 }
-PEAKS = {95: band((14.0, 22.0), 240, 0.01, 38.0), 100: band((14.0, 22.0), 240, 0.01, 38.0)}
+PEAKS = {95: band((14.0, 22.0), 240, 0.01, 38.0), 100: band((14.0, 22.0), 240, 0.01, 38.0), 169: band((14.0, 22.0), 240, 0.01, 38.0)}
 
 # Every level in a zone shows the zone's own mechanic doing a job (a Frostbite level with no ice isn't one).
 # Where a zone has several, they take turns.
@@ -182,6 +278,8 @@ SIZES = {
     (3, "intro"): [(5, 6), (6, 7)], (3, "easy"): [(6, 7), (5, 7)], (3, "medium"): [(6, 8), (7, 8), (6, 7)], (3, "hard"): [(7, 9), (7, 8)], (3, "melter"): [(6, 8), (7, 8)],
     (4, "intro"): [(5, 6)], (4, "easy"): [(6, 7), (5, 7)], (4, "medium"): [(6, 8), (7, 8), (7, 9)], (4, "hard"): [(7, 9), (8, 9)], (4, "melter"): [(6, 8), (7, 8)],
     (5, "end"): [(8, 11), (8, 12), (9, 11)], (5, "melter"): [(7, 8)],
+    (6, "intro"): [(5, 6), (6, 6)], (6, "easy"): [(6, 7), (5, 7)], (6, "medium"): [(6, 8), (7, 8), (7, 9)], (6, "hard"): [(7, 9), (8, 9)], (6, "melter"): [(6, 8), (7, 8)],
+    (7, "end"): [(8, 10), (8, 11), (9, 10)], (7, "melter"): [(7, 8), (7, 9)],
 }
 # Size and furniture by tier. Harder tiers get more same-coloured houses to choose between (mono caps how
 # much one colour may hog), fewer one-door houses (they're giveaways), and no one-door house for the last
@@ -218,9 +316,9 @@ for n in INTROS:
     assert nxt[3].strip(), "level %d introduces a mechanic; level %d must use it (its must-matter list is empty)" % (n, n + 1)
 
 slots = []
-for n in range(1, 101):
+for n in range(1, LAST + 1):
     flavor, tier, mech, need = T[n]
-    cur = levels[n - 1]
+    cur = levels[n - 1] if n <= 100 else {"title": T2[n][5], "challenge": n in BOSSES2}
     s = {"n": n, "title": cur["title"], "flavor": "intro" if flavor == "keep" else flavor, "tier": tier, "who": player(n)}
     if cur.get("challenge"): s["challenge"] = True
     if cur.get("gift"): s["gift"] = cur["gift"]["item"]
@@ -258,6 +356,21 @@ for n in range(1, 101):
     if "lock" in m: a["lmax"] = 1 if kind in ("intro", "easy") else 2; a["lmin"] = 1 if "locker" in needs else 0
     if "works" in m: a["wmax"] = 2
     if "R" in m: a["ret"] = 1
+    if n > 100:                        # tire armor, and what came with it
+        big = tier in ("hard", "end")
+        a["armor"] = 1
+        a["bash"] = T2[n][4]
+        if a["bash"] == 1: needs.add("armor")
+        if "rub" in m: a["xmax"] = 3 if big else 2
+        if n in (103, 104): a["xbash"] = 1          # (torn-up road is new here: the answer bashes through it)
+        if "tip" in m: a["tmax"] = 2 if big else 1
+        if "weigh" in m: a["mmax"] = 2 if big else 1
+        if "frag" in m: a["frag"] = 3 if big else 2; a["smin"] = max(1, a.get("smin", 0))       # (it shields pickups: it needs some)
+        if "ring" in m: a["omax"] = 2 if tier == "end" else 1
+        if "pick" in m and "weigh" in m: a["smin"] = 1          # (a weigh bridge needs the load to change)
+        # The game solves a job on the main thread as it opens, and a bash to spare makes that search
+        # bigger (a mislead's most of all): keep it to a couple of thousand states, a fraction of a second.
+        a["nodes_max"] = min(a["nodes_max"], 1600)
     if flavor == "breather": a.update(rmin=2, rmax=6)
     if flavor == "twin": a.update(rmin=2, rmax=4)
     if flavor == "knot": a["cover_min"] = 0.78

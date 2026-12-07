@@ -61,6 +61,16 @@ const REGIONS := [
 		"title": "Endgame · The Long Haul", "note": "Everything at once. Very hard!"},
 	{"name": "Death Valley", "from": 96, "to": 100, "kind": "night", "ground": Color("3b1426"),
 		"title": "Insane · Death Valley", "note": "25+ packages each. Bring snacks."},
+	# After the route (the tire armor: one bash over torn-up road a job, Progress.ARMOR_FROM). Each zone
+	# brings in one new piece on its first job and ends on a boss.
+	{"name": "Wreckers' Row", "from": 101, "to": 111, "kind": "city", "ground": Color("d9cfc4"),
+		"title": "Overtime · Wreckers' Row", "note": "Tire armor: one bash a job."},
+	{"name": "Tipping Point", "from": 112, "to": 122, "kind": "canyon", "ground": Color("f0cfa0")},
+	{"name": "Rickety Wharf", "from": 123, "to": 133, "kind": "sea", "ground": Color("cfe6ee")},
+	{"name": "Glassworks", "from": 134, "to": 144, "kind": "suburbs", "ground": Color("d5e9b4")},
+	{"name": "Ring Road", "from": 145, "to": 156, "kind": "city", "ground": Color("d8d2ec")},
+	{"name": "The Extra Mile", "from": 157, "to": 169, "kind": "night", "ground": Color("1f2a52"),
+		"title": "Finale · The Extra Mile", "note": "Everything new, all at once."},
 ]
 
 var levels: Array = []
@@ -424,6 +434,12 @@ const LORE := [
 	[["photo", "Hoardly Tower", "tower"], ["clip", "BARON: 'THE LAST MILE IS MINE'"]],
 	[["note", "If we finish the route, he's out of moves."]],
 	[["clip", "LAST INDEPENDENT COURIER REFUSES TO SELL"], ["photo", "still here", "van"]],
+	[["clip", "BARON BLASTS OFF: 'DON'T FOLLOW ME'"], ["note", "He left the wrecking crews on autopay. They're still digging."]],
+	[["letter", "Greetings from ORBIT. I can see your van from here. Stop it. — B.V.B."]],
+	[["clip", "HOARDLY SELLS WHARF BRIDGE'S BOLTS"], ["note", "Bridge keeper counts every box. Out loud."]],
+	[["note", "Half the parcels are two colours now. His label printer, his rules."]],
+	[["clip", "NEW RING ROAD 'GOES NOWHERE, ON PURPOSE'"], ["photo", "him, up there", "tower"]],
+	[["letter", "It's very quiet up here. Not that I'm lonely. Is the town still untidy? — B.V.B."], ["note", "One more mile. Then he can come home."]],
 ]
 
 

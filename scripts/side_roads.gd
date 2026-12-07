@@ -28,6 +28,14 @@ const CHESTS := {
 	80: {"gas": 1, "coins": 1300, "hints": 1, "radio": 3, "hat": "minivan"},
 	90: {"gas": 1, "coins": 1400, "radio": 5, "hat": "pillow_tower"},
 	100: {"gas": 1, "coins": 2500, "hints": 2, "radio": 5},
+	# Past job 100 every chest has a cosmetic in it too (live buttons, the fish tank, a trail, a paint job).
+	110: {"gas": 1, "coins": 1500, "hints": 1, "radio": 3, "hat": "ui_hazard"},
+	120: {"gas": 1, "coins": 1600, "radio": 5, "hat": "ui_lava"},
+	130: {"gas": 1, "coins": 1700, "hints": 1, "radio": 3, "hat": "q_aquarium"},
+	140: {"gas": 1, "coins": 1800, "radio": 5, "hat": "ui_neon"},
+	150: {"gas": 1, "coins": 1900, "hints": 1, "radio": 3, "hat": "shrooms"},
+	160: {"gas": 1, "coins": 2000, "radio": 5, "hat": "ui_starfield"},
+	169: {"gas": 1, "coins": 6900, "hints": 2, "radio": 5, "hat": "orbit"},
 }
 ## What each twist is called on its sign and in the game's top bar.
 const TWISTS := {"fuel": "Small tank", "melt": "Beat the clock", "one_shot": "One drive", "fog": "Fog", "mega": "Mega route", "boss": "Boss fight"}

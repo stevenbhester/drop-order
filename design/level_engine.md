@@ -1,6 +1,7 @@
 # The level engine
 
-How levels 5–100 are made, and how a level is judged. Levels 1–4 are the hand-made tutorial.
+How levels 5–169 are made, and how a level is judged. Levels 1–4 are the hand-made tutorial. Jobs 101–169
+(tire armor and the pieces that came with it) have their own section: "After the route".
 
 The engine is a C program (`tools/engine/lm.c`, `gen.c`) that copies the game's rules exactly, measures how
 hard a level is for a model of a player, and searches for levels that fit a plan. It replaced the first
@@ -194,6 +195,71 @@ ones, so a spike every three or four levels, and no flavour twice running.
 pickup far away, so the answer loops round the outside and delivers everything at the end. It scored very
 high in the road view and Steven solved it in his head ("only two obvious paths"). Deliveries must now be
 spread along the drive (`qmax`).
+
+## After the route: jobs 101–169 (19 Nov 2026)
+
+Steven finished the 100 and asked for 69 more, with a reward that changes the game: **tire armor**. From job
+101 the van can bash over torn-up road once per job (its own tracks, or road wrecked before it got there),
+and every job after 100 is built knowing that. Some need the bash; some are misleads where it only tempts.
+
+**New pieces** (rules in `scripts/sim.gd`, mirrored in `lm.c`; level format in `levels/README.md`):
+
+| Piece | Token | Rule |
+|---|---|---|
+| Tire armor | `"armor": 1` (a level key) | One bash per job: the van may drive once onto torn-up road. Never straight back onto the tile it just left (no U-turn) |
+| Torn-up road | `x` | Road that starts wrecked. Only the bash crosses it |
+| Tipper | `%` | Turns the whole load upside down |
+| Weigh bridge | `mN` | Enterable with N packages aboard or fewer |
+| Fragile | `r!` in the stack, `R!` a pickup | While it's on top nothing is loaded: pickups stay shut, a locker won't give back. Needs pickups to matter (`used.shield`: pickups passed shut on the answer) |
+| Roundabout | `()` | Never tears up: drive through it any number of times. The roads in still break |
+
+**What the engine learned.**
+- *No U-turns* (Steven, 19 Nov, on seeing the first set): "I'd prefer we avoid 'u-turn' style mechanics being
+  key; which is to say, driving 1 tile in a direction then using tire guards to immediately reverse
+  direction. I prefer it to be running into your own path crosswise perpendicular." So the rule itself
+  forbids the bash from reversing the van (`Sim.can_extend`), and a job that needs the bash must have its
+  answer cut **straight across** its own road, in one side and out the other, or go through road torn up
+  beforehand (`Drive.bash_cross`, `bash_rubble`). The first set had 14 U-turn answers and 14 that turned
+  on the old road or ended on it, of 46; all 69 were regenerated.
+- *The answer may cross itself.* `make_route` lets the answer bash once, somewhere past the opening;
+  otherwise the search lays torn-up road on the answer.
+- *"Needs the bash"* (`bash=1`, 46 jobs): the answer bashes (as above) and the job has no winning route without the armor.
+- *"Mislead"* (`bash=2`, 23 jobs): the job is won without the bash, the likeliest line doesn't use it, and no
+  winning plan needs it. With a bash to spare a winning drive can often take a pointless loop over its own
+  road, so a mislead's "routes" are counted with the armor taken away, and it is clean if every
+  winning drive with the armor makes the same stops as one without (`Eval.plain`, `Eval.dirty`).
+- *A bash and a tipper's flip are stops in the plan view*, so "where do I spend it?" is part of what there
+  is to hold in your head. A building whose doors are all driven past is no longer a dead end anyone can
+  see while a bash is left; it takes two such buildings.
+- *The reach check* (`hopeless`, `Solver._hopeless`) allows one torn-up tile on the way while a bash is left.
+  It is generous, so it never calls a live position dead.
+- New "must matter" kinds: `tipper`, `weigh`, `roundabout` (the answer comes back to it), `rubble`,
+  `fragile`, `armor`.
+
+**The plan** is `T2` in `plan.py`: six zones, each bringing in one piece on its first job, showing it off on
+the next, and ending on a boss.
+
+| Jobs | Zone | New piece |
+|---|---|---|
+| 101–111 | Wreckers' Row | tire armor (101), torn-up road (103) |
+| 112–122 | Tipping Point | tipper |
+| 123–133 | Rickety Wharf | weigh bridge |
+| 134–144 | Glassworks | fragile packages (two-tone packages and duplexes until 28 Nov: Steven felt they brought back counting colours against buildings) |
+| 145–156 | Ring Road | roundabout |
+| 157–169 | The Extra Mile | everything, on bigger maps |
+
+```bash
+python3 tools/engine/plan.py
+python3 tools/engine/gen_all.py --seed 1 $(seq 101 169)
+python3 tools/engine/assemble.py --more -v        # jobs 1-100 are left exactly as they are
+```
+
+**Not calibrated.** The bands for 101 on are part 4's (and the old finale's for 157 on). A bash to spare adds
+partial plans, and nobody has yet said how hard that feels: these numbers have had no playtest at all. The
+first thing to do with Steven's verdicts on a handful of these jobs is to move `BANDS[6]` and `BANDS[7]`.
+
+**Not built:** relay (two vans) and find-them-all, which Steven called detour-shaped; the maybes (hot pizza,
+fragile, underpass, side orders).
 
 ## Checks
 

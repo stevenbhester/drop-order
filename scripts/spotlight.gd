@@ -23,6 +23,11 @@ const KINDS := {
 	"park": ["NEW BUILDING!", "Parking locker", "Stop by and tap it to leave your top package. Tap again later to take it back."],
 	"works": ["NEW ROAD HAZARD!", "Roadworks", "Closed until you've made that many deliveries. The sign counts down."],
 	"warehouse": ["NEW BUILDING!", "Big pick-up", "A warehouse: it loads all its parcels at once (+N), one after another on top."],
+	"tipper": ["NEW ROAD HAZARD!", "Tipper", "Flips your whole load. The bottom package is next out."],
+	"weigh": ["NEW ROAD HAZARD!", "Weigh bridge", "You can only cross with that many packages aboard, or fewer."],
+	"fragile": ["NEW PACKAGE!", "Fragile", "While it's on top, nothing gets loaded on it. Pickups stay shut."],
+	"rubble": ["NEW ROAD HAZARD!", "Torn-up road", "Wrecked before you got here. Only your bash gets across."],
+	"ring": ["NEW ROAD HAZARD!", "Roundabout", "Never tears up. Drive through it again and again."],
 }
 
 var kind := ""
@@ -38,7 +43,8 @@ var _fg: Control        # the rings and the card, drawn over the dimming
 var _pic: SymbolPicture   # the looping demo on the card
 ## What the demo shows: SymbolCard's kind for this, and a colour for gates, pickups and houses.
 const PIC_KIND := {"multi": "houses", "oneway": "oneway", "bridge": "bridge", "pickup": "pickup", "gate": "gate", "return": "pitstop",
-	"hub": "hub", "ice": "ice", "locker": "locker", "park": "park", "works": "works", "warehouse": "warehouse"}
+	"hub": "hub", "ice": "ice", "locker": "locker", "park": "park", "works": "works", "warehouse": "warehouse",
+	"tipper": "tipper", "weigh": "weigh", "rubble": "rubble", "ring": "ring", "fragile": "fragile"}
 var pic_color := Color("e03131")
 var pic_color_name := "red"
 ## For big orders: the order of the house it points at (the picture and the words say the same number).
@@ -63,6 +69,11 @@ static func new_kind(L: LevelData, in_daily := false) -> String:
 	if L.houses.any(func(h): return h.color == "any"): have["locker"] = true
 	if not L.lockers.is_empty(): have["park"] = true
 	if not L.works.is_empty(): have["works"] = true
+	if not L.flips.is_empty(): have["tipper"] = true
+	if not L.limits.is_empty(): have["weigh"] = true
+	if L.fragile: have["fragile"] = true
+	if not L.rubble.is_empty(): have["rubble"] = true
+	if not L.rings.is_empty(): have["ring"] = true
 	for k in KINDS:
 		if have.has(k) and not Progress.seen_new.has(k) and not (in_daily and Progress.seen_new.has("daily_" + k)):
 			return k
@@ -94,6 +105,18 @@ static func tiles_of(L: LevelData, k: String) -> Array:
 		"park":
 			for lk in L.lockers: out.append(lk.pos)
 		"works": out = L.works.keys()
+		"tipper": out = L.flips.keys()
+		"weigh": out = L.limits.keys()
+		"rubble": out = L.rubble.keys()
+		"ring": out = L.rings.keys()
+		"fragile":
+			for s in L.shops:
+				if LevelData.is_fragile(s.color): out.append(s.pos)
+			if out.is_empty():
+				# (In the van from the start: the pickups are what it keeps shut.)
+				for s in L.shops: out.append(s.pos)
+			if out.is_empty():
+				out = [L.start]
 	return out.slice(0, 8)
 
 

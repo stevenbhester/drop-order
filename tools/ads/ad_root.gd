@@ -4,11 +4,13 @@ extends Node
 ## Run through tools/ads/render.sh, which uses --write-movie for fixed 30 fps timing and the soundtrack (wav).
 ##   godot --path . res://tools/ads/ad.tscn --fixed-fps 30 --write-movie <tmp>/m.png -- --ad=fun|bait --out=<dir> ...
 
-const SIZE := Vector2i(1080, 1920)
+var SIZE := Vector2i(1080, 1920)        # (-- --size=1290x2796 for the screenshot pass)
 
 var _vp: SubViewport
 var _out := ""
 var _frame := 0
+var _abs := 0                    # every frame drawn, saved or not (the soundtrack's clock)
+var _cut: PackedInt32Array = []  # the frames that weren't saved (tools/ads/cut_wav.py takes them out of the wav)
 var director: AdDirector
 
 
@@ -16,6 +18,9 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			_out = a.trim_prefix("--out=")
+		if a.begins_with("--size="):
+			var wh := a.trim_prefix("--size=").split("x")
+			SIZE = Vector2i(int(wh[0]), int(wh[1]))
 	if _out != "":
 		DirAccess.make_dir_recursive_absolute(_out)
 	_vp = SubViewport.new()
@@ -35,7 +40,12 @@ func _ready() -> void:
 	director = AdDirector.new()
 	director.main = main
 	layer.add_child(director)
-	director.finished.connect(func(): get_tree().quit())
+	director.finished.connect(func():
+		if _out != "" and not _cut.is_empty():
+			var f := FileAccess.open(_out + "/skips.txt", FileAccess.WRITE)
+			f.store_string(" ".join(Array(_cut).map(func(i): return str(i))))
+			f.close()
+		get_tree().quit())
 	# A small preview of the frame in the window.
 	var tr := TextureRect.new()
 	tr.texture = _vp.get_texture()
@@ -50,6 +60,18 @@ func _ready() -> void:
 
 func _grab() -> void:
 	if _out == "":
+		return
+	if director and director.shots_only:
+		# The screenshot pass: only the frames it names.
+		if director.shot_name != "":
+			_vp.get_texture().get_image().save_png("%s/%s.png" % [_out, director.shot_name])
+			director.shot_name = ""
+		return
+	_abs += 1
+	if director and not director.rolling:
+		# Not part of the film (a job being loaded and wound forward between two shots): no picture, and its
+		# stretch of the soundtrack comes out too.
+		_cut.append(_abs - 1)
 		return
 	var img := _vp.get_texture().get_image()
 	img.save_png("%s/%05d.png" % [_out, _frame])
