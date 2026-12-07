@@ -64,9 +64,65 @@ static func _bow(ci: CanvasItem, top: Vector2, u: float, col: Color) -> void:
 	ci.draw_circle(top, u * 0.06, col)
 
 
+## Colorblind mode's shape for each package class: six plain silhouettes that read at a glance and at any
+## size, with the colours most often mixed up given the least alike shapes (red a plus against green's
+## circle; blue a triangle against purple's bars; yellow a square against orange's star). The same shape is
+## on the package, its building, its gate and its pickup, so a match is "plus goes to plus".
+const CB_SHAPE := {"gift": "plus", "organic": "circle", "caution": "triangle", "mystery": "bars", "biohazard": "square", "hot": "star"}
+## What each is called (the explainer names it beside the colour).
+const CB_NAME := {"red": "plus", "green": "circle", "blue": "triangle", "purple": "bars", "yellow": "square", "orange": "star"}
+
+
+## Colorblind mode's shape for `kind`, `d` across, centred on `c`: filled in `ink`, with a rim of `rim` round
+## it (so it stands off any colour behind; pass a clear colour for none).
+## `edge` is the rim's width (by default a sixth of `d`).
+static func cb_shape(ci: CanvasItem, kind: String, c: Vector2, d: float, ink: Color, rim: Color, edge := -1.0) -> void:
+	var r := d * 0.5
+	if edge < 0.0:
+		edge = maxf(1.5, d * 0.16)
+	var polys: Array = []
+	match str(CB_SHAPE.get(kind, "")):
+		"plus":
+			var a := r * 0.36
+			polys.append(PackedVector2Array([c + Vector2(-a, -r), c + Vector2(a, -r), c + Vector2(a, -a), c + Vector2(r, -a), c + Vector2(r, a),
+				c + Vector2(a, a), c + Vector2(a, r), c + Vector2(-a, r), c + Vector2(-a, a), c + Vector2(-r, a), c + Vector2(-r, -a), c + Vector2(-a, -a)]))
+		"circle":
+			var pts := PackedVector2Array()
+			for i in 24:
+				pts.append(c + Vector2(cos(TAU * i / 24.0), sin(TAU * i / 24.0)) * r * 0.94)
+			polys.append(pts)
+		"triangle":
+			polys.append(PackedVector2Array([c + Vector2(0, -r * 1.02), c + Vector2(r * 1.08, r * 0.86), c + Vector2(-r * 1.08, r * 0.86)]))
+		"bars":
+			for sy in [-1.0, 1.0]:
+				var y: float = c.y + sy * r * 0.5
+				polys.append(PackedVector2Array([Vector2(c.x - r, y - r * 0.3), Vector2(c.x + r, y - r * 0.3), Vector2(c.x + r, y + r * 0.3), Vector2(c.x - r, y + r * 0.3)]))
+		"square":
+			var q := r * 0.86
+			polys.append(PackedVector2Array([c + Vector2(-q, -q), c + Vector2(q, -q), c + Vector2(q, q), c + Vector2(-q, q)]))
+		"star":
+			var pts := PackedVector2Array()
+			for i in 10:
+				var a := -PI / 2.0 + TAU * i / 10.0
+				pts.append(c + Vector2(cos(a), sin(a)) * (r * 1.12 if i % 2 == 0 else r * 0.5) + Vector2(0, r * 0.06))
+			polys.append(pts)
+	if rim.a > 0.0:
+		for p in polys:
+			var loop := PackedVector2Array(p)
+			loop.append(p[0])
+			ci.draw_polyline(loop, rim, edge * 2.0, true)
+			for v in p:
+				ci.draw_circle(v, edge, rim)
+	for p in polys:
+		ci.draw_colored_polygon(p, ink)
+
+
 ## A package class's mark (see Palette.KINDS) centred on `fc`, `k` its size: in `ink`, with cut-outs in `bg`.
-## `bold` fills shapes in (the caution triangle, the flame's core) for colorblind mode and signs.
+## `bold` is colorblind mode and signs: the class's plain shape (cb_shape) in place of its picture.
 static func mark(ci: CanvasItem, kind: String, fc: Vector2, k: float, ink: Color, bg: Color, bold: bool) -> void:
+	if bold and CB_SHAPE.has(kind):
+		cb_shape(ci, kind, fc, k * 0.62, ink, Color(0, 0, 0, 0))
+		return
 	match kind:
 		"gift":
 			# A little wrapped box with its bow (for signs; on a package the ribbon wraps the box itself).
@@ -172,7 +228,12 @@ static func parcel(ci: CanvasItem, c: Vector2, size: Vector2, col: Color, shadow
 		return
 	var ink := Color(col.darkened(0.32), col.a * 0.42)
 	if bold:
-		ink = Color(0.12, 0.1, 0.12, col.a * 0.9) if kind == "biohazard" else Color(1, 1, 1, col.a * 0.97)
+		# Colorblind mode: the class's shape, as big as the box allows, white with a dark rim (it reads on
+		# every colour, the yellow too).
+		# (Right out to the box's edges: the shape is what's being read, the box is just its colour.)
+		var fm := minf(face.size.x, face.size.y)
+		cb_shape(ci, kind, fc, fm * 0.77, Color(1, 1, 1, col.a), Color(0.13, 0.1, 0.16, col.a * 0.92), maxf(1.2, fm * 0.065))
+		return
 	if kind == "gift":
 		# A ribbon both ways and a bow.
 		var rib := Color(1, 1, 1, col.a * 0.92) if bold else Color(col.lightened(0.32), col.a * 0.6)

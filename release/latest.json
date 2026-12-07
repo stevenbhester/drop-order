@@ -1,11 +1,9 @@
 {
-	"build": 38,
+	"build": 39,
 	"name": "The Extra Mile",
 	"notes": [
-		"Fragile packages replace the two-tone ones. While a fragile package is on top, nothing gets loaded on it: pickups stay shut and lockers won't give back.",
-		"Duplex Heights is now Glassworks (jobs 134 to 144). Every job that had two-tone packages is brand new.",
-		"Daily archive: play the dailies you missed, or look back at how you did. They don't count toward your streak."
+		"Colorblind mode, redone: every colour has one big plain shape (red plus, green circle, blue triangle, purple bars, yellow square, orange star), drawn large on its packages, buildings, pickups and gates."
 	],
-	"ready_at": 1796620981,
+	"ready_at": 1796623584,
 	"version": "0.7b"
 }

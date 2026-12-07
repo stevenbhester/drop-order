@@ -54,8 +54,8 @@ func _draw() -> void:
 	DrawUtil.rrect(self, booth.grow(-tile * 0.04), color.lerp(Color.WHITE, 0.55), tile * 0.03)
 	# Colorblind mode: the class mark of the package it lets through, on the booth.
 	if DrawUtil.bold_marks and Palette.kind_of(color) != "":
-		DrawUtil.rrect(self, booth.grow(-tile * 0.03), Color.WHITE, tile * 0.03)
-		DrawUtil.mark(self, Palette.kind_of(color), booth.get_center(), tile * 0.22, Color("2b2233"), Color.WHITE, true)
+		# (A white plate bigger than the booth, so the shape's as plain as on a building.)
+		DrawUtil.cb_shape(self, Palette.kind_of(color), booth.get_center(), tile * 0.36, Color.WHITE, Color("2b2233"))
 	# Arm: hangs across the road when closed, swings up along the verge when open.
 	var ang := lerpf(PI / 2.0, 0.08, open_t) + _shake * 0.12
 	var length := road_w + tile * 0.04

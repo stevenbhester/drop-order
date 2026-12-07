@@ -656,9 +656,8 @@ func _symbol_at(t: Vector2i) -> Dictionary:
 
 ## A colour's name for the explainer (with its package class, so it reads without colour too).
 func _color_word(c: String) -> String:
-	var cls := {"red": "gift", "yellow": "biohazard", "blue": "caution", "purple": "mystery", "green": "organic", "orange": "hot"}
 	c = LevelData.base(c)
-	return "%s (%s)" % [c, cls.get(c, "")] if Progress.colorblind else c
+	return "%s (%s)" % [c, DrawUtil.CB_NAME.get(c, "")] if Progress.colorblind else c
 
 
 func _explain(t: Vector2i) -> void:

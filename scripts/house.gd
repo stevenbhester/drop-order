@@ -356,13 +356,8 @@ func _after(s: float, w: float, h: float, roof: Color, done: bool) -> void:
 	# Colorblind mode: the package class's mark on a round sign on the building itself (never out over the
 	# road), so the place can be matched to its packages by shape.
 	if DrawUtil.bold_marks and Palette.kind_of(color) != "" and not locker:
-		var kind := Palette.kind_of(color)
-		var pc := _sign_at(kind, s, w, h)
-		var pr := s * 0.14
-		draw_circle(pc + Vector2(0, s * 0.014), pr + s * 0.016, Color(0, 0, 0, 0.16))
-		draw_circle(pc, pr + s * 0.016, roof.darkened(0.25))
-		draw_circle(pc, pr, Color.WHITE)
-		DrawUtil.mark(self, kind, pc, pr * 2.0, SIGN_INK, Color.WHITE, true)
+		# (Big, and drawn just as on the packages: white with a dark rim, across the front of the building.)
+		DrawUtil.cb_shape(self, Palette.kind_of(color), Vector2(-s * 0.04, -s * 0.3), s * 0.46, Color.WHITE, SIGN_INK)
 
 	if order > 1 and not done:
 		DrawUtil.count_badge(self, Vector2(s * 0.27, -s * 0.6), s, order - filled, color)
