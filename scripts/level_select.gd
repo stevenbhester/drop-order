@@ -19,6 +19,11 @@ var _fade: Control
 var _top := 0.0
 var _bottom := 0.0
 var _gear: JuicyButton
+## Sideways, main shows the map full width: the road keeps its upright size down the middle of the corkboard,
+## the dock's a tab at the bottom right, and the cards that open go in a tall column that moves in on them.
+var _wide := false
+var _cork: ColorRect
+var _host: PortraitHost
 var ribbon: DailyRibbon
 
 
@@ -33,11 +38,16 @@ func _ready() -> void:
 	_top = ins.x
 	_bottom = ins.y
 
+	_wide = get_viewport_rect().size.x > get_viewport_rect().size.y
+	_cork = ColorRect.new()
+	_cork.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_cork)
 	map = RoadMap.new()
 	map.setup(levels)
 	map.stop_pressed.connect(_stop_chosen)
 	map.side_pressed.connect(_detour_card)
 	map.chest_pressed.connect(_open_chest)
+	map.board_pressed.connect(open_board)
 	map.reset_pressed.connect(func():
 		Progress.reset()
 		level_chosen.emit(0))
@@ -95,7 +105,8 @@ func _ready() -> void:
 	_dock.draw.connect(_draw_dock)
 	_dock.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_dock)
-	var row := HBoxContainer.new()
+	var row := BoxContainer.new()
+	row.vertical = _wide
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 22)
 	row.name = "Row"
@@ -134,6 +145,9 @@ func _ready() -> void:
 		Sfx.play("click")
 		garage_pressed.emit())
 	row.add_child(garage)
+	if _wide:
+		for b: Control in [daily, garage]:
+			b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 	_fit()
 	get_viewport().size_changed.connect(_fit)
@@ -184,6 +198,15 @@ func _advance_run(from_i: int, to_i: int) -> void:
 		await _open_chest_now(beaten)
 		if not is_inside_tree():
 			return
+	# A hundredth job just done for the first time: its notice board, open on the writing page, before the
+	# van moves on. (A save already past it finds the board's ticket waving on the map instead.)
+	if Notes.mark_of(beaten) > 0 and Progress.is_complete(beaten) and Notes.on() and not Progress.auto \
+			and not Progress.seen_new.has(Notes.seen_key(beaten)):
+		var nb := open_board(beaten, true)
+		if nb:
+			await nb.closed
+			if not is_inside_tree():
+				return
 	if Checkpoint.due(levels[to_i].number):
 		# Into a new zone: its checkpoint at the gate first, then the zone opens and the van drives in.
 		if not await _through_checkpoint(from_i, to_i):
@@ -206,7 +229,7 @@ func _advance_run(from_i: int, to_i: int) -> void:
 	# A few jobs on from their first daily: what they'd like to hear from us (NotifyPrefs), once.
 	if NotifyPrefs.due():
 		var np := NotifyPrefs.new()
-		add_child(np)
+		_over(np)
 		await np.closed
 		if not is_inside_tree():
 			return
@@ -240,7 +263,7 @@ func _advance_run(from_i: int, to_i: int) -> void:
 				return
 	card.go_pressed.connect(func(): level_chosen.emit(to_i))
 	card.detour_pressed.connect(func(): side_chosen.emit(str(card.detour.get("id", ""))))
-	add_child(card)
+	_over(card)
 
 
 ## Through a zone's checkpoint, on the map, for its job `to_i`: the van pulls up to the gate (from stop
@@ -264,7 +287,7 @@ func _through_checkpoint(from_i: int, to_i: int) -> bool:
 	else:
 		var cp := Checkpoint.new()
 		cp.zone = zk
-		add_child(cp)
+		_over(cp)
 		await cp.done
 	if not is_inside_tree():
 		return false
@@ -306,7 +329,7 @@ func _detour_card(id: String) -> void:
 	card.detour = SideRoads.get_def(id)
 	card.detour_only = true
 	card.detour_pressed.connect(func(): side_chosen.emit(id))
-	add_child(card)
+	_over(card)
 
 
 ## The tire armor's chest. It isn't on the map to be tapped or missed: it drops in and opens by itself just
@@ -322,12 +345,12 @@ func _armor_chest() -> void:
 	var card := ChestCard.new()
 	card.got = {"armor": true}
 	card.title = "FROM THE WHOLE TOWN"
-	add_child(card)
+	_over(card)
 	await card.closed
 	if not is_inside_tree():
 		return
 	var ac := ArmorCard.new()
-	add_child(ac)
+	_over(ac)
 	await ac.closed
 
 
@@ -339,6 +362,18 @@ func _stop_chosen(i: int) -> void:
 		if not is_inside_tree():
 			return
 	level_chosen.emit(i)
+
+
+## The notice board at job `n` (NoteBoard): what's pinned there, and the chance to pin one's own.
+func open_board(n: int, write := false) -> NoteBoard:
+	for c in get_children():
+		if c is NoteBoard:
+			return null
+	# (Looked at: its ticket on the map stops waving.)
+	if not Progress.seen_new.has(Notes.seen_key(n)):
+		Progress.seen_new[Notes.seen_key(n)] = true
+		Progress.set_option("seen_new", Progress.seen_new)
+	return NoteBoard.open(_cards(), n, write)
 
 
 func _open_chest(n: int) -> void:
@@ -357,14 +392,14 @@ func _open_chest_now(n: int) -> void:
 	var card := ChestCard.new()
 	card.got = got
 	card.level_number = n
-	add_child(card)
+	_over(card)
 	await card.closed
 	if not is_inside_tree():
 		return
 	map.queue_redraw()
 	if got.get("jets", false):
 		var jc := JetsCard.new()
-		add_child(jc)
+		_over(jc)
 		await jc.closed
 		if not is_inside_tree():
 			return
@@ -372,12 +407,30 @@ func _open_chest_now(n: int) -> void:
 		var u := UnlockCard.new()
 		u.item = got["hat"]
 		u.source = "the job %d chest" % n
-		add_child(u)
+		_over(u)
 		await u.closed
 
 
 func _dock_h() -> float:
-	return 250.0 + _bottom
+	return (410.0 if _wide else 250.0) + _bottom
+
+
+## Where a card goes: on this screen, or sideways in the tall column that moves in on it.
+func _cards() -> Node:
+	if not _wide:
+		return self
+	if _host == null or not is_instance_valid(_host):
+		_host = PortraitHost.new()
+		_host.dim = true
+		_host.zoom = true
+		_host.auto_hide = true
+		_host.layer = 60
+		add_child(_host)
+	return _host.vp
+
+
+func _over(node: Node) -> void:
+	_cards().add_child(node)
 
 
 func _process(_delta: float) -> void:
@@ -395,7 +448,7 @@ func offer(i: int) -> void:
 	card.level = levels[i]
 	card.costs_gas = false
 	card.go_pressed.connect(func(): level_chosen.emit(i))
-	add_child(card)
+	_over(card)
 
 
 ## Just unlocked: the daily's ribbon gets a spotlight and a card (DailyIntro), once. True if they chose to
@@ -408,7 +461,7 @@ func daily_intro() -> bool:
 	Progress.set_option("seen_new", Progress.seen_new)
 	var intro := DailyIntro.new()
 	intro.ribbon = ribbon
-	add_child(intro)
+	_over(intro)
 	var tried: bool = await intro.closed
 	if tried:
 		daily_pressed.emit()
@@ -418,6 +471,10 @@ func daily_intro() -> bool:
 func _fit() -> void:
 	position = Vector2.ZERO
 	size = get_viewport_rect().size
+	_cork.visible = _wide
+	_cork.color = map.CORK
+	_cork.position = Vector2.ZERO
+	_cork.size = size
 	map.position = Vector2.ZERO
 	map.size = size
 	map.pad_top = 170.0 + _top
@@ -427,9 +484,19 @@ func _fit() -> void:
 	_fade.queue_redraw()
 	_dock.position = Vector2(0, size.y - _dock_h())
 	_dock.size = Vector2(size.x, _dock_h())
-	var row := _dock.get_node("Row") as HBoxContainer
+	var row := _dock.get_node("Row") as BoxContainer
 	row.position = Vector2(0, 104)
 	row.size = Vector2(size.x, 120)
+	if _wide:
+		# The road down the middle at its upright size; the dock a tab in the bottom right corner.
+		map.size = Vector2(RoadMap.W, size.y)
+		map.position = Vector2(roundf((size.x - RoadMap.W) / 2.0), 0)
+		map.pad_top = 150.0 + _top
+		map.pad_bottom = 30.0 + _bottom
+		var dw := minf(620.0, (size.x - RoadMap.W) / 2.0 - 24.0)
+		_dock.size = Vector2(dw, _dock_h())
+		_dock.position = Vector2(size.x - dw - 12.0, size.y - _dock_h())
+		row.size = Vector2(dw, 262)
 	_dock.queue_redraw()
 
 
@@ -467,4 +534,4 @@ func _open_shop() -> void:
 	if _modal != null and is_instance_valid(_modal):
 		return
 	_modal = GasShop.new()
-	add_child(_modal)
+	_over(_modal)

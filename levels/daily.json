@@ -1137,6 +1137,238 @@
         "# # # # # # # #"
       ],
       "stack": ["blue", "yellow", "green", "blue", "green", "blue", "green", "yellow"]
+    },
+    {
+      "title": "Lazy Susan",
+      "hint": "Give it a spin, hand it round, park back at the depot.",
+      "spice": 4,
+      "return": true,
+      "no_revisit": true,
+      "map": [
+        "# # @ # # . .",
+        "# . . g # # #",
+        "# . y b # r #",
+        "# # # # # # #",
+        "S . # g # . #",
+        "# # # # @ # #",
+        "# y # b # g #",
+        "# # # # # # #"
+      ],
+      "stack": ["green", "yellow", "blue", "green", "green", "red", "blue", "yellow"]
+    },
+    {
+      "title": "Coat Check",
+      "hint": "Collect at the pickups. The gates only care what's on top.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        ".  #  #  #  #  #  S",
+        "r  =r y  .  #  .  #",
+        ".  #  #  #  #  #  #",
+        "#  #  r  #  y  r  #",
+        "r  #  #  #  #  #  #",
+        "#  #  G  g  #  Y  =y",
+        "y  #  #  #  #  #  #"
+      ],
+      "stack": ["red", "yellow", "red", "red", "yellow", "red"]
+    },
+    {
+      "title": "Cloverleaf",
+      "hint": "A one-way ramp and a bridge. Merge with care.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        ". . # # # # #",
+        ". g # . S . #",
+        "# # + # # # #",
+        "# . # . # r #",
+        "# r # # # b #",
+        "> # # b # # #",
+        ". # . b # g #",
+        "# # # # # # #"
+      ],
+      "stack": ["blue", "green", "blue", "red", "green", "blue", "red"]
+    },
+    {
+      "title": "Second Helpings",
+      "hint": "Big appetites, and more coming aboard on the way.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "#  #  #  #  #  #  #",
+        "#  .  .  #  .  .  #",
+        "#  .  r  #  B  .  S",
+        "#  #  #  #  #  #  #",
+        "#  r2 g2 b3 #  g2 #",
+        "#  #  #  #  #  #  #",
+        "#  .  B  #  r2 b  #",
+        "#  #  #  #  #  #  #"
+      ],
+      "stack": ["red", "green", "red", "green", "green", "blue", "red", "red", "blue", "green", "red"]
+    },
+    {
+      "title": "Curfew",
+      "hint": "Past the gates and back to the depot. No dawdling.",
+      "spice": 4,
+      "return": true,
+      "no_revisit": true,
+      "map": [
+        ".  #  #  #  #  #  #",
+        ".  #  r  #  g  .  #",
+        "b  #  #  #  #  #  #",
+        ".  #  g  #  b  r  =r",
+        ".  #  #  #  #  #  #",
+        ".  #  r  #  .  .  S",
+        ".  #  #  #  =r #  #"
+      ],
+      "stack": ["red", "blue", "green", "red", "blue", "green", "red"]
+    },
+    {
+      "title": "Tumble Dry",
+      "hint": "Each spinner swaps your top two. Some houses want a full load.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "g  #  #  #  #  #  #  .",
+        ".  #  b2 r3 #  g  #  #",
+        ".  @  #  #  #  #  #  .",
+        "#  #  .  @  .  y  #  .",
+        "g  #  #  #  #  #  #  .",
+        "g2 #  y  .  #  .  #  .",
+        "#  #  #  #  #  #  S  #"
+      ],
+      "stack": ["blue", "blue", "red", "red", "green", "green", "red", "green", "yellow", "green", "green", "yellow"]
+    },
+    {
+      "title": "Island Hopping",
+      "hint": "One bridge, one pickup. Mind which comes first.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "# # # # S #",
+        "# g g # . #",
+        "# # # # # #",
+        "# r . # b #",
+        "# b B # . #",
+        "# # # + # #",
+        "# . g # r #",
+        "# # # # # #"
+      ],
+      "stack": ["red", "blue", "green", "green", "red", "green"]
+    },
+    {
+      "title": "Double Scoop",
+      "hint": "Some houses want seconds. Don't let it melt.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "#  #  #  #  #  #  #",
+        "#  .  #  r  y2 r2 #",
+        "#  g  #  #  #  #  #",
+        "#  g2 #  .  g  g  #",
+        "#  #  #  #  #  #  #",
+        "#  .  #  r2 #  .  S",
+        "#  #  #  #  #  #  #"
+      ],
+      "stack": ["green", "red", "yellow", "yellow", "red", "red", "green", "green", "red", "red", "green", "green"]
+    },
+    {
+      "title": "Gatehouse",
+      "hint": "A bridge and two gates. Arrive with the right colour on top.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        ".  .  g  #  #  #  =b #",
+        ".  .  r  #  b  #  r  #",
+        "b  #  #  +  #  #  #  #",
+        "#  #  g  #  .  #  .  =r",
+        ".  S  #  #  #  #  #  #",
+        ".  #  .  #  b  #  r  #",
+        "#  #  #  #  #  #  #  #"
+      ],
+      "stack": ["green", "blue", "red", "green", "blue", "red", "red", "blue"]
+    },
+    {
+      "title": "Window Shopping",
+      "hint": "Pickups on the way. Whatever you grab lands on top.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "# # # # # # #",
+        "# b # . # y #",
+        "# B # . # r #",
+        "# # # S # # #",
+        "# g # . # b #",
+        "# # # # # y #",
+        "# y r . # B #",
+        "# # # # # # #"
+      ],
+      "stack": ["yellow", "red", "yellow", "green", "red", "yellow"]
+    },
+    {
+      "title": "Shoelaces",
+      "hint": "No gadgets on the road. Just knots.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "# # # # # # #",
+        "# b # g # r #",
+        "# # # # # # #",
+        "# . S . # g #",
+        "# # # # # # #",
+        ". g # r b r #",
+        ". # # # # # #"
+      ],
+      "stack": ["blue", "red", "red", "green", "red", "green", "blue", "green"]
+    },
+    {
+      "title": "Stage Door",
+      "hint": "Big orders, coloured gates. Deliveries round the back.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "#  #  #  #  #  #  #  #",
+        "#  r2 #  y  #  b2 .  #",
+        "#  #  #  =r #  #  r  #",
+        "#  b  #  .  b2 #  .  =r",
+        "#  #  #  #  #  #  #  #",
+        "#  r  #  .  S  .  r  .",
+        "#  #  #  #  #  #  #  ."
+      ],
+      "stack": ["blue", "red", "red", "blue", "blue", "blue", "yellow", "red", "red", "blue", "red"]
+    },
+    {
+      "title": "Dizzy Spell",
+      "hint": "Two spinners and a one-way street. Keep your bearings.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "# # # # # .",
+        "# . # g # #",
+        "# . # g # .",
+        "# S # # # #",
+        "# . # b . #",
+        "# b # # # @",
+        "# g # r b v",
+        "# # @ # # #"
+      ],
+      "stack": ["green", "blue", "blue", "red", "blue", "green", "green"]
+    },
+    {
+      "title": "Wide Load",
+      "hint": "Big orders and one bridge. You cross it once each way.",
+      "spice": 4,
+      "no_revisit": true,
+      "map": [
+        "#  #  #  #  #  #  #",
+        "#  .  #  y2 #  r2 #",
+        "#  r  #  #  #  y2 #",
+        "#  b  #  g2 #  #  #",
+        "#  #  +  #  #  .  #",
+        "#  .  #  r  #  #  #",
+        "#  S  #  #  #  y  ."
+      ],
+      "stack": ["red", "yellow", "blue", "red", "green", "green", "yellow", "yellow", "red", "red", "yellow", "yellow"]
     }
   ]
 }

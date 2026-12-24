@@ -286,6 +286,20 @@ static int level_valid(const Level *L) {
     return all_roads_joined(L);
 }
 
+// A coloured gate with a pickup of another colour beside its tile: the van would go through on red and load
+// yellow in the same move. Steven (21 Dec 2026, after Customs Check): "that was misleading when planning and I
+// didn't expect the interaction". So that's never built. A pickup of the gate's own colour is fine. Asked of
+// the finished level (build_level, once the answer has settled its gates' colours), which every level the
+// generator scores or prints goes through.
+static int gate_pickup_clash(const Level *L) {
+    for (int c = 0; c < L->n; c++) {
+        if (L->gate[c] < 0) continue;
+        for (int a = 0; a < L->nas[c]; a++)
+            if (!fits(L->scol[L->as_[c][a]], L->gate[c])) return 1;
+    }
+    return 0;
+}
+
 // Is a package in the answer's load fragile? A known colour says; one off the starting load (a variable,
 // -1 the top) is fragile if the design marks its place.
 static int sym_frag(const Design *D, int v) {
@@ -471,14 +485,14 @@ static int build_level(const Design *D, Level *L, int *eff) {
         if (s.sp > most) most = s.sp;
         if (won(L, &s)) {
             *eff = i + 1;
-            return most <= 12;
+            return most <= 12 && !gate_pickup_clash(L);
         }
         if (can_extend(L, &s, USE) >= 0) {       // (as above: the answer uses every locker it stops by)
             step(L, &s, USE, t, NULL);
             if (s.sp > most) most = s.sp;
             if (won(L, &s)) {
                 *eff = i + 1;
-                return most <= 12;
+                return most <= 12 && !gate_pickup_clash(L);
             }
         }
     }

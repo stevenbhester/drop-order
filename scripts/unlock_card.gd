@@ -480,3 +480,8 @@ static func draw_parcel(ci: CanvasItem, v: Vector2, centre: Vector2, tint: Color
 		var hw := f.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, 96).x
 		ci.draw_string_outline(f, Vector2((v.x - hw) / 2.0, v.y * 0.15), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 96, 18, Color(0.1, 0.07, 0.16, a))
 		ci.draw_string(f, Vector2((v.x - hw) / 2.0, v.y * 0.15), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 96, Color(Palette.STAR_GOLD, a))
+
+
+## Sideways (PortraitHost): what's behind this card runs right out to the column's edges, so it fades there.
+func land_bleed() -> bool:
+	return true

@@ -50,6 +50,30 @@ var daily := {}            # "2026-11-10" -> {attempts, done, ok, time, order (t
 var best_streak := 0
 var freezes := 0                 # streak freezes in hand (settle_freezes)
 var freeze_used := -1            # the last day a freeze covered (-1: never)
+## Streak points (FireWorld): every solved day pays as many as there are primes up to the streak. Earned in
+## all, and spent at the fire; what's in hand is sp_balance(). Seeded once from the days already on record.
+## A friend's daily is being watched (RunWatch): the game on screen is theirs, so nothing it does is
+## counted, kept or sent as this phone's, and it plays the plain way (no headlights).
+var watching := false
+var sp_earned := 0
+var sp_spent := 0
+var sp_seeded := false
+## The world the fire has made: {"own": [prop ids], "on": [the ones showing]} (FireWorld; fire_world() adds
+## the streak). What friends see around your board.
+var world := {"own": [], "on": []}
+## Friends (Friends): this phone's code and name once it has a profile, the bell's last look (ms), and the
+## last leaderboard, kept so the screen has something to show before the server answers.
+var friend_code := ""
+var friend_name := ""
+var friends_board := {}
+var bell_seen := 0.0
+var bell_items: Array = []
+## How many times the sage by the daily's score has been pressed for answers (DailySage).
+var sage_asks := 0
+## The push address (and "|dev" or "|prod") the server last took from this phone (Friends.push_sync).
+var push_sent := ""
+## Tending's three flame slots on the daily screen: how many the player has watched fill (3: the button's out).
+var tend_seen := 0
 ## How you steer: "draw" (drag a route from the van) or "dpad" (tap arrows to plot it, then DRIVE BABY DRIVE).
 var drive_mode := "draw"
 ## Options: night mode, horizontal (landscape) play, the D-pad on the left for left thumbs, sound volume
@@ -72,6 +96,13 @@ const LOUDEST := 1.25
 const MASTER_TRIM_DB := -12.0
 var haptics := 0.7
 var stack_side := "auto"
+## Which way the chute's packages run: "ltr" (the next one out at the right-hand end, the rest queued to its
+## left: how it's always been) or "rtl" (mirrored: next out at the left). For a chute down the side, "ltr" is
+## next-out at the top (as ever) and "rtl" at the bottom.
+var stack_flow := "ltr"
+## "I'm over 18" (Options): rude words on the notice boards (Notes), to type and to read. On by default while
+## the game's in beta and its testers are all grown-ups; off, only the boards' clean lists are entered or shown.
+var adult := true
 ## The player picked a chute spot themselves (else it's Auto), and the "your queue moved" tip's been shown.
 var stack_chosen := false
 var queue_moved_seen := false
@@ -246,6 +277,8 @@ func _ready() -> void:
 			drive_mode = "dpad"
 		elif a.begins_with("--stack="):
 			stack_side = a.trim_prefix("--stack=")
+		elif a.begins_with("--flow="):
+			stack_flow = "rtl" if a.trim_prefix("--flow=") == "rtl" else "ltr"
 		elif a == "--peek":
 			peek = true
 		elif a == "--colorblind":
@@ -338,6 +371,29 @@ func _apply_preset(preset: String) -> void:
 				daily = kept
 			"freezes":
 				freezes = clampi(v, 0, FREEZE_MAX)
+			"sp":
+				# sp:N streak points in hand (nothing spent).
+				sp_seeded = true
+				sp_earned = maxi(v, 0)
+				sp_spent = 0
+			"best":
+				best_streak = maxi(v, 0)
+			"world":
+				# world:N the first N props owned and showing (kind and wicked alternating, in listed order).
+				var ids := FireWorld.prop_order().slice(0, clampi(v, 0, 20))
+				world = {"own": ids.duplicate(), "on": ids.duplicate()}
+			"wicked", "kind":
+				# wicked:N / kind:N the first N upgrades done that way only, owned and showing.
+				var ids2 := []
+				for u in FireWorld.UPGRADES.slice(0, clampi(v, 0, 10)):
+					ids2.append(u["evil" if kv[0] == "wicked" else "nice"]["prop"])
+				world = {"own": ids2.duplicate(), "on": ids2.duplicate()}
+			"night":
+				night = v > 0
+			"land":
+				landscape = v > 0
+			"adult":
+				adult = v > 0
 			"seen":
 				# seen:1 (today's daily screen already opened: the map's ribbon goes plain).
 				if v > 0:
@@ -346,7 +402,7 @@ func _apply_preset(preset: String) -> void:
 				# intros:1 (every one-time card already seen: road hazards, headlights, gas, the Radio, jets).
 				if v > 0:
 					for k in ["headlights", "gas", "gas2", "gas_hint", "radio", "jets_tip", "key_tip", "line_lesson", "oneway", "bridge", "multi", "pickup",
-							"warehouse", "gate", "hub", "ice", "works", "return", "locker", "park", "daily"]:
+							"warehouse", "gate", "hub", "ice", "works", "return", "locker", "park", "daily", "fire_tour"]:
 						seen_new[k] = true
 			"oneway":
 				# oneway:1 (a level with one-way streets already seen: the next one shows the symbol tip).
@@ -419,8 +475,24 @@ func _load() -> void:
 	best_streak = int(d.get("best_streak", 0))
 	freezes = clampi(int(d.get("freezes", 0)), 0, FREEZE_MAX)
 	freeze_used = int(d.get("freeze_used", -1))
+	sp_earned = maxi(int(d.get("sp_earned", 0)), 0)
+	sp_spent = maxi(int(d.get("sp_spent", 0)), 0)
+	sp_seeded = bool(d.get("sp_seeded", false))
+	var w := FireWorld.clean(d.get("world", {}))
+	world = {"own": w["own"], "on": w["on"]}
+	friend_code = str(d.get("friend_code", ""))
+	friend_name = str(d.get("friend_name", ""))
+	friends_board = d.get("friends_board", {}) if d.get("friends_board", {}) is Dictionary else {}
+	bell_seen = float(d.get("bell_seen", 0.0))
+	bell_items = d.get("bell_items", []) if d.get("bell_items", []) is Array else []
+	sage_asks = int(d.get("sage_asks", 0))
+	push_sent = str(d.get("push_sent", ""))
+	tend_seen = int(d.get("tend_seen", 0))
+	sp_seed()
 	drive_mode = "dpad" if str(d.get("drive_mode", "draw")) in ["dpad", "stick"] else "draw"
 	night = bool(d.get("night", false))
+	adult = bool(d.get("adult", true))
+	stack_flow = "rtl" if str(d.get("stack_flow", "ltr")) == "rtl" else "ltr"
 	landscape = bool(d.get("landscape", false))
 	left_hand = bool(d.get("left_hand", false))
 	volume = clampf(float(d.get("volume", 1.0)), 0.0, LOUDEST)
@@ -543,8 +615,8 @@ func _save() -> void:
 	if f:
 		f.store_string(JSON.stringify({"levels_v": 4, "prefs_v": 2, "completed": completed.keys(), "gas": gas, "gas_t": gas_t,
 			"undo_bank": undo_bank, "dollaroos": dollaroos, "owned": owned.keys(), "paint": paint, "topper": topper, "ride": ride,
-			"daily": daily, "best_streak": best_streak, "freezes": freezes, "freeze_used": freeze_used, "drive_mode": drive_mode,
-			"night": night, "landscape": landscape, "left_hand": left_hand, "volume": volume, "music": music, "music_volume": music_volume, "haptics": haptics,
+			"daily": daily, "best_streak": best_streak, "freezes": freezes, "freeze_used": freeze_used, "sp_earned": sp_earned, "sp_spent": sp_spent, "sp_seeded": sp_seeded, "world": world, "friend_code": friend_code, "friend_name": friend_name, "friends_board": friends_board, "bell_seen": bell_seen, "bell_items": bell_items, "sage_asks": sage_asks, "push_sent": push_sent, "tend_seen": tend_seen, "drive_mode": drive_mode,
+			"night": night, "adult": adult, "stack_flow": stack_flow, "landscape": landscape, "left_hand": left_hand, "volume": volume, "music": music, "music_volume": music_volume, "haptics": haptics,
 			"stack_side": stack_side, "stack_chosen": stack_chosen, "queue_moved_seen": queue_moved_seen, "last_auto_side": last_auto_side, "oneway_levels": oneway_levels.keys(), "symbol_tip_seen": symbol_tip_seen, "exit_tip_seen": exit_tip_seen, "unlimited_hints": unlimited_hints, "wake": wake, "hint_tips": hint_tips, "hint_ad_watched": hint_ad_watched,
 			"hints": hints, "radio": radio, "changes_note": changes_note, "rush_held": rush_held, "rush_secs": rush_secs, "rush_full": rush_full, "side_bonus_day": side_bonus_day, "speed_best": speed_best, "peek": peek, "seen_version": seen_version, "seen_build": seen_build,
 			"colorblind": colorblind, "trail": trail, "ghost_path": ghost_path, "hoardly_ads": hoardly_ads, "notify_chosen": notify_chosen, "notify_after": notify_after, "daily_seen": daily_seen, "notify_updates": notify_updates, "notify_streak": notify_streak, "notify_fresh": notify_fresh, "rate_levels": rate_levels, "play_stats": play_stats, "device_id": device_id, "rate_asked": rate_asked, "skipped": skipped.keys(), "seen_new": seen_new, "all_open": all_open, "headlights": foresight, "look_package": look_package, "look_building": look_building, "look_queue": look_queue, "look_road": look_road, "look_controls": look_controls, "side_done": side_done, "chests": chests.keys(), "keys": keys, "og_done": og_done.keys(), "keys_found": keys_found.keys(), "sides_unlocked": sides_unlocked.keys(), "level_fp": _fp_out(),
@@ -696,6 +768,13 @@ func reset() -> void:
 	best_streak = 0
 	freezes = 0
 	freeze_used = -1
+	sp_earned = 0
+	sp_spent = 0
+	sp_seeded = true
+	world = {"own": [], "on": []}
+	sage_asks = 0
+	push_sent = ""
+	tend_seen = 0
 	momentum = 0
 	side_done.clear()
 	chests.clear()
@@ -1023,7 +1102,7 @@ const MAX_HINT_SLOTS := 3
 
 ## Are the headlights on (the van follows the finger), rather than Off (plan the whole route, then drive)?
 func lights_on() -> bool:
-	return (foresight_cli if foresight_cli > -99 else foresight) != 0
+	return (foresight_cli if foresight_cli > -99 else foresight) != 0 and not watching
 
 
 ## How far the headlights reach right now: tiles of route that can be plotted ahead of the van (with them
@@ -1414,6 +1493,7 @@ func daily_attempt(day: int, late := false) -> bool:
 	r["attempts"] = int(r.get("attempts", 0)) + 1
 	r.erase("live")
 	daily[k] = r
+	_prune_recs(day)
 	_save()
 	changed.emit()
 	return true
@@ -1500,6 +1580,201 @@ func daily_reached(day: int, n: int) -> void:
 	_save()
 
 
+## The day's recording, for friends to watch (RunWatch): every drive, locker tap and undo of every try, each
+## with the day's clock when it happened. {"v": 1, "tries": [[event, ...], ...]}; an event is
+## ["d", secs, x, y, x, y...] (drove those tiles), ["l", secs] (used the locker it's parked by) or
+## ["u", secs, route length, state, deliveries] (an undo: how things stood after it). Only on the day itself
+## (an archive play isn't anyone's news), and only the last few days are kept.
+const REC_EVENTS := 400
+const REC_DAYS := 3
+
+func daily_rec(day: int, ev: Array) -> void:
+	var r: Dictionary = daily.get(Daily.key(day), {})
+	if r.is_empty() or r.get("done", false) or Daily.late(r) or watching:
+		return
+	var rec: Dictionary = r["rec"] if r.get("rec") is Dictionary else {"v": 1, "tries": []}
+	var tries: Array = rec["tries"] if rec.get("tries") is Array else []
+	while tries.size() < maxi(int(r.get("attempts", 1)), 1):
+		tries.append([])
+	if (tries.back() as Array).size() < REC_EVENTS:
+		(tries.back() as Array).append(ev)
+	rec["tries"] = tries
+	r["rec"] = rec
+
+
+## The recording as it's sent: with the puzzle it was played on (so a viewer on a build with a different
+## puzzle that day says so, rather than driving through walls), how it ended and how long it took.
+func daily_run(day: int) -> Dictionary:
+	var r := daily_record(day)
+	if not (r.get("rec") is Dictionary) or Daily.late(r):
+		return {}
+	var lv := Daily.puzzle_for(day)
+	return {"v": 1, "n": Daily.number(day), "fp": lv.fp if lv else 0, "build": Version.BUILD, "tries": r["rec"].get("tries", []),
+		"end": "won" if r.get("done", false) else ("missed" if Daily.out_of_tries(r) else "open"),
+		"secs": float(r.get("time", r.get("spent", 0.0)))}
+
+
+## Old recordings are dropped (they're only for friends to watch for a day or two).
+func _prune_recs(today: int) -> void:
+	for k in daily:
+		if daily[k] is Dictionary and daily[k].has("rec") and Daily._day_of(k) < today - REC_DAYS:
+			daily[k].erase("rec")
+
+
+## An undo in a daily try: counted over the whole day (the No undos badge is for a day without one; the
+## winning try's own count comes with daily_done). Saved with the try (daily_keep).
+func daily_undid(day: int) -> void:
+	var r: Dictionary = daily.get(Daily.key(day), {})
+	if r.is_empty() or r.get("done", false):
+		return
+	r["undid"] = int(r.get("undid", 0)) + 1
+
+
+## A day that's out of tries: what it still gets (Daily.consolation), kept once.
+func daily_console(day: int) -> void:
+	var r: Dictionary = daily.get(Daily.key(day), {})
+	if r.is_empty() or r.get("done", false) or r.has("badges"):
+		return
+	var lv := Daily.puzzle_for(day)
+	r["badges"] = Daily.consolation(r, lv.total_orders() if lv else 0)
+	_save()
+
+
+# ---------------------------------------------------------------- streak points and the fire
+
+## Once: bank the streak points the days already on record would have paid (what each day's streak was,
+## by the rule that pays now), so a regular has something to spend the day the fire arrives. Their scores
+## stay as they were.
+func sp_seed() -> void:
+	if sp_seeded:
+		return
+	sp_seeded = true
+	for k in daily:
+		var r = daily[k]
+		if r is Dictionary and r.get("done", false) and not Daily.late(r) and not r.has("sp"):
+			sp_earned += FireWorld.primes_upto(int(r.get("streak", 0)))
+	_save()
+
+
+## Tending the fire opens at a streak of FireWorld.TEND_AT, and stays open (anyone who's ever had one that
+## long, or already owns something). Until then the daily screen shows flame slots filling, and nothing
+## mentions it. Embers bank all the same.
+func tend_open() -> bool:
+	return maxi(best_streak, streak(Daily.today())) >= FireWorld.TEND_AT or not (world.get("own", []) as Array).is_empty()
+
+
+## How many of the flame slots are lit: today's streak, up to FireWorld.TEND_AT (all of them once it's open).
+func tend_slots() -> int:
+	return FireWorld.TEND_AT if tend_open() else clampi(streak(Daily.today()), 0, FireWorld.TEND_AT)
+
+
+func tend_saw(n: int) -> void:
+	if n != tend_seen:
+		tend_seen = n
+		_save()
+
+
+## Streak points in hand.
+func sp_balance() -> int:
+	return maxi(sp_earned - sp_spent, 0)
+
+
+## The world as it's drawn and sent: what's owned, what's showing, and the streak the fire's fed by.
+func fire_world(today := -1) -> Dictionary:
+	return {"own": (world.get("own", []) as Array).duplicate(), "on": (world.get("on", []) as Array).duplicate(),
+		"streak": streak(Daily.today() if today < 0 else today)}
+
+
+func fire_owns(prop: String) -> bool:
+	return (world.get("own", []) as Array).has(prop)
+
+
+func fire_showing(prop: String) -> bool:
+	return (world.get("on", []) as Array).has(prop)
+
+
+## Why `prop` can't be bought right now ("" if it can): "owned", "locked" (the fire's never been big enough:
+## the best streak is under its upgrade's), or "short" (not enough streak points).
+func fire_blocked(prop: String) -> String:
+	var p: Dictionary = FireWorld.props().get(prop, {})
+	if p.is_empty():
+		return "locked"
+	if fire_owns(prop):
+		return "owned"
+	if maxi(best_streak, streak(Daily.today())) < int(p["at"]):
+		return "locked"
+	if sp_balance() < int(p["cost"]):
+		return "short"
+	return ""
+
+
+func fire_buy(prop: String) -> bool:
+	if fire_blocked(prop) != "":
+		return false
+	sp_spent += int(FireWorld.props()[prop]["cost"])
+	var w := FireWorld.clean({"own": (world["own"] as Array) + [prop], "on": (world["on"] as Array) + [prop]})
+	world = {"own": w["own"], "on": w["on"]}
+	_save()
+	changed.emit()
+	return true
+
+
+## Shape your world: show or hide a prop that's owned.
+func fire_show(prop: String, on: bool) -> void:
+	if not fire_owns(prop) or fire_showing(prop) == on:
+		return
+	var showing: Array = (world["on"] as Array).duplicate()
+	if on:
+		showing.append(prop)
+	else:
+		showing.erase(prop)
+	var w := FireWorld.clean({"own": world["own"], "on": showing})
+	world = {"own": w["own"], "on": w["on"]}
+	_save()
+	changed.emit()
+
+
+## Friends' things kept between visits (the profile, the last board, the bell).
+func push_kept(mark: String) -> void:
+	push_sent = mark
+	_save()
+
+
+## A friend's "tell me" choice, on the kept board (the server has it too).
+func friends_notify(code: String, mode: String) -> void:
+	for row in friends_board.get("rows", []):
+		if row is Dictionary and str(row.get("code", "")) == code:
+			row["notify"] = mode
+	_save()
+
+
+func friends_keep(code: String, name: String) -> void:
+	if friend_code == code and friend_name == name:
+		return
+	friend_code = code
+	friend_name = name
+	_save()
+	changed.emit()
+
+
+func friends_cache(board: Dictionary) -> void:
+	friends_board = board
+	_save()
+
+
+func bell_keep(items: Array, seen := -1.0) -> void:
+	bell_items = items
+	if seen >= 0.0:
+		bell_seen = seen
+	_save()
+	changed.emit()
+
+
+func sage_asked() -> void:
+	sage_asks += 1
+	_save()
+
+
 ## Today's puzzle is solved: it counts toward the streak, however many tries it took. `extra` is how the
 ## winning try went ({tiles, undos, shortest}); the badges and score come from it (Daily.earn).
 ## Seconds a daily try took that didn't solve it (a Retry, or walking away): kept on the day's record as
@@ -1524,6 +1799,7 @@ func daily_done(day: int, secs: float, order: Array, extra := {}) -> void:
 	var r: Dictionary = daily.get(k, {"attempts": 1})
 	if r.get("done", false):
 		return
+	sp_seed()
 	r["done"] = true
 	r["ok"] = true
 	r["time"] = secs
@@ -1543,10 +1819,17 @@ func daily_done(day: int, secs: float, order: Array, extra := {}) -> void:
 	for other in daily:
 		if other != k and daily[other] is Dictionary and daily[other].has("score"):
 			prior.append(int(daily[other]["score"]))
-	var e := Daily.earn(r, prior, run)
+	if not Daily.late(r) and run > 1 and not daily_played(day - 1):
+		r["back"] = true            # (yesterday went by unplayed, a freeze covering it: back in the saddle)
+	var e := Daily.earn(r, prior, run, day)
 	r["badges"] = e["ids"]
 	r["score"] = e["score"]
+	r["pts"] = e["pts"]
+	r["rules"] = 2
 	r["streak"] = run
+	# The streak's points count in the score, and bank in the ledger to spend at the fire.
+	r["sp"] = int((e["pts"] as Dictionary).get("streak", 0))
+	sp_earned += int(r["sp"])
 	if (e["ids"] as Array).has("perfect") and not Daily.late(r) and freezes < FREEZE_MAX:
 		# A Perfect day earns a streak freeze (never from the archive: those days have had their turn).
 		freezes += 1

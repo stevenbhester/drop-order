@@ -118,6 +118,7 @@ func _build() -> void:
 			_rows.add_child(_choice("Steering", "drive_mode", [["draw", "Draw", "finger"], ["dpad", "D-pad", "dpad"]]))
 			_rows.add_child(_choice("D-pad hand", "left_hand", [[false, "Right", "right"], [true, "Left", "left"]]))
 			_rows.add_child(_sides())
+			_rows.add_child(_flow())
 			_rows.add_child(_toggle("Play sideways", "landscape", "turn"))
 			return
 		"extras":
@@ -143,6 +144,7 @@ func _build() -> void:
 	_rows.add_child(_toggle("Night mode", "night", "moon"))
 	_rows.add_child(_toggle("Colorblind mode", "colorblind", "eye", "aka Paul mode"))
 	_rows.add_child(_toggle("Send play stats", "play_stats", "megaphone", "time, undos, hints per job; no name, goes to Steven"))
+	_rows.add_child(_toggle("I'm over 18", "adult", "lock", "rude words on the notice boards: to write, and to read"))
 	_gap(6)
 	_rows.add_child(_page_link("controls", "steer", "steering, hand, chute, sideways"))
 	_rows.add_child(_page_link("extras", "trail", "trail, ghost path"))
@@ -420,6 +422,49 @@ func _sides() -> VBoxContainer:
 			Sfx.haptic(12, 0.6, "options_menu:_sides")
 			Progress.stack_chosen = true
 			Progress.set_option("stack_side", value))
+		box.add_child(b)
+	return col
+
+
+## Which way the chute runs: which end the next package is at. Two wide buttons on a line of their own, named
+## for how the chute lies right now (along the board, or standing beside it; Auto can be either).
+func _flow() -> VBoxContainer:
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 4)
+	var lying: bool = Progress.landscape or Progress.stack_side in ["top", "bottom"]
+	var auto: bool = not Progress.landscape and Progress.stack_side == "auto"
+	var row := _row("Chute runs", "chute")
+	var note := _label("flipped: next package at the left, or the bottom" if auto else "", 26, Palette.TEXT_SOFT)
+	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(note)
+	col.add_child(row)
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	col.add_child(box)
+	var opts := [["ltr", "Next on top", "up"], ["rtl", "Next at bottom", "down"]]
+	if auto:
+		opts = [["ltr", "Normal", "right"], ["rtl", "Flipped", "left"]]
+	elif lying:
+		opts = [["ltr", "Left to right", "right"], ["rtl", "Right to left", "left"]]
+	for o in opts:
+		var on: bool = Progress.stack_flow == o[0]
+		var b := JuicyButton.new()
+		b.label = o[1]
+		b.icon_name = o[2]
+		b.font_px = 32
+		b.icon_scale = 0.7
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 96)
+		b.bg = Palette.ACCENT if on else Color(0, 0, 0, 0)
+		b.fg = Color.WHITE if on else Color(0, 0, 0, 0)
+		var value: String = o[0]
+		b.pressed.connect(func():
+			if Progress.stack_flow == value:
+				return
+			Sfx.play("click")
+			Sfx.haptic(12, 0.6, "options_menu:_flow")
+			Progress.set_option("stack_flow", value))
 		box.add_child(b)
 	return col
 

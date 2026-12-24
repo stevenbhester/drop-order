@@ -18,10 +18,22 @@ var day := -1
 
 var _t := 0.0
 var _play: JuicyButton
+var _friends: JuicyButton
 var _share: JuicyButton
 var _modal: Node
 var _day := 0
 var _top := 0.0
+## Sideways, main shows this screen full width and it lays itself out in two panes: the day, its world and the
+## streak on the left (centred on `_lx`), the week, Play and the rest on the right (`_rx`). Upright both are
+## the middle of the screen. `_y0` is the header's top, `_week_y` the week row's middle, `_play_y` Play's top.
+var _wide := false
+var _lx := 0.0
+var _rx := 0.0
+var _y0 := 0.0
+var _week_y := 0.0
+var _play_y := 0.0
+## Sideways, the cards this opens go in a tall column that moves in on them (PortraitHost).
+var _host: PortraitHost
 var _past := false            # a past day's, from the archive
 
 
@@ -33,8 +45,16 @@ func _ready() -> void:
 	_past = _day < Daily.today()
 	if Progress.daily_seen != _day and not _past:
 		Progress.set_option("daily_seen", _day)
+	if FireTour.due() and not _past:
+		# The tour of the fire and friends: once, the first time this screen opens.
+		_tour = FireTour.new()
+		_over.call_deferred(_tour)
 	_top = UiTheme.insets(get_viewport()).x
 	var v := size
+	_wide = v.x > v.y
+	_lx = v.x * 0.27 if _wide else v.x / 2.0
+	_rx = v.x * 0.73 if _wide else v.x / 2.0
+	_y0 = (170.0 if _wide else 230.0) + _top
 
 	var bar := HBoxContainer.new()
 	bar.position = Vector2(36, 40 + _top)
@@ -66,12 +86,78 @@ func _ready() -> void:
 			Sfx.play("click")
 			archive_pressed.emit())
 		bar.add_child(arch)
+	if Friends.on():
+		_friends = JuicyButton.new()
+		_friends.icon_name = "people"
+		_friends.label = "Friends"
+		_friends.font_px = 36
+		_friends.custom_minimum_size = Vector2(250, 102)
+		_friends.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		_friends.pressed.connect(func():
+			Sfx.play("click")
+			open_friends())
+		bar.add_child(_friends)
+		# What's new since the last look (reactions, friends' results): the count on the button.
+		Friends.bell(self, func(_c: int, _d: Dictionary): pass)
+		if Friends.has_profile():
+			Friends.board(self, Daily.today(), func(_c: int, _d: Dictionary): pass)
 	var coins := CoinChip.new()
 	coins.visible = Progress.COINS
 	bar.add_child(coins)
 
 	var r := Progress.daily_record(_day)
 	var done: bool = r.get("done", false)
+	if not _past:
+		var room := clampf(v.y * 0.66 - 30.0 - (_y0 + 430.0) - 470.0, 190.0, 380.0)
+		_week_y = _y0 + 380.0 + room + 280.0
+	else:
+		_week_y = _y0 + 380.0 + _band_h + 280.0
+	_play_y = v.y * 0.66
+	if _wide:
+		_week_y = 250.0 + _top
+		_play_y = _week_y + 250.0
+	if not _past:
+		# Under the week's row: tend the fire, with the streak points in hand on it.
+		_tend = JuicyButton.new()
+		_tend.label = "Tend the fire"
+		_tend.icon_name = "flame"
+		_tend.font_px = 38
+		_tend.badge_color = Daily.EMBER
+		_tend.size = Vector2(470, 96)
+		# The streak's world, where the fire stands: as tall a strip as the screen spares, its sky running up
+		# behind the day's number. (No streak and nothing out: just the cold ashes, drawn in _draw_streak.)
+		var w := Progress.fire_world(_day)
+		_band_h = clampf(v.y * 0.66 - 30.0 - (_y0 + 430.0) - 470.0, 190.0, 380.0)
+		if _wide:
+			_band_h = clampf(v.y - (_y0 + 430.0) - 230.0, 190.0, 380.0)
+		if int(w.get("streak", 0)) > 0 or not (w.get("on", []) as Array).is_empty():
+			_scene = FireScene.new()
+			_scene.show_behind_parent = true
+			_scene.mode = "surround"
+			_scene.world = w
+			var pane := v.x * 0.54 if _wide else v.x
+			_scene.area = Rect2(0, 0, pane, _y0 + 430.0 + _band_h)
+			_scene.bands = [Rect2(20.0, _y0 + 430.0, pane - 40.0, _band_h)]
+			add_child(_scene)
+			_scene.refresh()
+		_tend.position = Vector2(_rx - 235.0, _week_y + 130.0)
+		_tend.pressed.connect(open_tend)
+		add_child(_tend)
+		# Tending opens at a 3-day streak (Progress.tend_open). Until the player has watched all three flame
+		# slots fill, the slots stand where the button will: one lit per streak day, no words.
+		_slots_to = Progress.tend_slots()
+		_slots_from = mini(Progress.tend_seen, _slots_to)
+		_slots_on = Progress.tend_seen < FireWorld.TEND_AT or not Progress.tend_open()
+		if OS.get_cmdline_user_args().has("--tend-slots"):
+			_slots_on = true            # (debug: watch them fill again)
+			_slots_from = 0
+		if _slots_on:
+			_tend.visible = false
+			_slots_fx = Fx.new()
+			add_child(_slots_fx)
+			if _slots_from == _slots_to:
+				_slots_t = 99.0           # (nothing new to show)
+			Progress.tend_saw(mini(_slots_to, FireWorld.TEND_AT - 1))      # (3 is saved when the button's out)
 	_play = JuicyButton.new()
 	_play.font_px = 72
 	_play.bg = Palette.ACCENT if not done else Palette.SURFACE
@@ -89,7 +175,7 @@ func _ready() -> void:
 	if not Daily.out_of_tries(r):
 		_play.icon_name = "play"
 	_play.size = Vector2(620, 170)
-	_play.position = Vector2((v.x - 620) / 2.0, v.y * 0.62)
+	_play.position = Vector2(_rx - 310.0, _play_y)
 	_play.pressed.connect(func():
 		if Daily.out_of_tries(Progress.daily_record(_day)):
 			_open_score()
@@ -105,7 +191,7 @@ func _ready() -> void:
 		_share.label = "Share"
 		_share.icon_name = "share"
 		_share.size = Vector2(620, 170)
-		_share.position = Vector2((v.x - 620) / 2.0, v.y * 0.62)
+		_share.position = Vector2(_rx - 310.0, _play_y)
 		_share.pressed.connect(_open_share)
 		add_child(_share)
 		# Under Share: your score (its card again) and Stats (how everyone did), then Play again, smaller.
@@ -115,7 +201,7 @@ func _ready() -> void:
 		sc.label = "Score: %d" % int(r.get("score", 0))
 		sc.icon_name = "star"
 		sc.size = Vector2(300, 120)
-		sc.position = Vector2((v.x - 620) / 2.0, row_y)
+		sc.position = Vector2(_rx - 310.0, row_y)
 		sc.pressed.connect(_open_score)
 		add_child(sc)
 		var st := JuicyButton.new()
@@ -123,7 +209,7 @@ func _ready() -> void:
 		st.label = "Stats"
 		st.icon_name = "grid"
 		st.size = Vector2(300, 120)
-		st.position = Vector2((v.x - 620) / 2.0 + 320.0, row_y)
+		st.position = Vector2(_rx - 310.0 + 320.0, row_y)
 		st.pressed.connect(_open_stats)
 		add_child(st)
 		StatsFlair.dress(st)
@@ -138,7 +224,7 @@ func _ready() -> void:
 		if not r.get("shared", false) and not _past:
 			# Room for the begging bubble over Share.
 			for b in [_share, sc, st, _play]:
-				b.position.y += 150.0
+				b.position.y += 110.0 if _wide else 150.0
 	elif not Daily.out_of_tries(r):
 		_play.ready.connect(_play.breathe.bind(true), CONNECT_DEFERRED)
 	elif _past:
@@ -148,7 +234,7 @@ func _ready() -> void:
 		st.label = "Stats"
 		st.icon_name = "grid"
 		st.size = Vector2(620, 120)
-		st.position = Vector2((v.x - 620) / 2.0, _play.position.y + 190.0)
+		st.position = Vector2(_rx - 310.0, _play.position.y + 190.0)
 		st.pressed.connect(_open_stats)
 		add_child(st)
 	if done and _past and r.has("score"):
@@ -161,6 +247,26 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	if _slots_on and (_modal == null or not is_instance_valid(_modal)) and (_tour == null or not is_instance_valid(_tour)):
+		_slots_step(delta)
+	if _tend:
+		# The embers in hand; it breathes when there's something they'd buy.
+		var sp := Progress.sp_balance()
+		_tend.badge = str(sp) if sp > 0 else ""
+		var can := false
+		for id in FireWorld.prop_order():
+			if Progress.fire_blocked(str(id)) == "":
+				can = true
+				break
+		if can != _tend_can:
+			_tend_can = can
+			_tend.breathe(can)
+	if _friends:
+		var n := Friends.unseen()
+		var was := _friends.badge
+		_friends.badge = str(n) if n > 0 else ""
+		if _friends.badge != "" and was == "":
+			_friends.wiggle()
 	queue_redraw()
 
 
@@ -168,7 +274,7 @@ func _open_shop() -> void:
 	if _modal != null and is_instance_valid(_modal):
 		return
 	_modal = GasShop.new()
-	add_child(_modal)
+	_over(_modal)
 
 
 ## Today's score card again, all dealt (DailyScore).
@@ -182,7 +288,7 @@ func _open_score(click := true) -> void:
 	card.animate = false
 	card.beg = not _past
 	_modal = card
-	add_child(card)
+	_over(card)
 	card.share_pressed.connect(func():
 		_modal = null
 		_open_share())
@@ -191,7 +297,7 @@ func _open_score(click := true) -> void:
 		_open_stats())
 	card.done_pressed.connect(func():
 		_modal = null
-		NotifyPrefs.ask_if_needed(self, func(): work_pressed.emit(), true))
+		NotifyPrefs.ask_if_needed(_cards(), func(): work_pressed.emit(), true))
 	card.dismissed.connect(func(): _modal = null)
 	card.solve_pressed.connect(func():
 		_modal = null
@@ -199,17 +305,28 @@ func _open_score(click := true) -> void:
 
 
 ## How everyone did today (DailyStats).
+## Friends (FriendsCard): the day's board, or straight onto one friend's day (back from watching their run).
+func open_friends(code := "") -> void:
+	if _modal != null and is_instance_valid(_modal) and not (_modal is DailyScore):
+		return
+	_modal = FriendsCard.open(self, _day, code)          # (it lays itself out for a wide screen: no column)
+
+
 func _open_stats() -> void:
 	Sfx.play("click")
 	if _modal != null and is_instance_valid(_modal) and not (_modal is DailyScore):
 		return
 	StatsFlair.mark_seen()
+	# Once there's a friend, Stats is about them ("Everyone" on that card is the numbers below).
+	if Friends.on() and Friends.count() > 0:
+		open_friends()
+		return
 	var card := DailyStats.new()
 	card.day = _day
 	_modal = card
-	add_child(card)
+	_over(card)
 	# (What they'd like to hear from us, if it's due and never got asked on the map: NotifyPrefs.)
-	card.closed.connect(func(): NotifyPrefs.ask_if_needed(self, func(): pass, true))
+	card.closed.connect(func(): NotifyPrefs.ask_if_needed(_cards(), func(): pass, true))
 
 
 func _open_share() -> void:
@@ -220,7 +337,25 @@ func _open_share() -> void:
 	var card := ShareCard.new()
 	card.day = _day
 	_modal = card
-	add_child(card)
+	_over(card)
+
+
+## Where a card goes: on this screen, or sideways in the tall column that moves in on it.
+func _cards() -> Node:
+	if not _wide:
+		return self
+	if _host == null or not is_instance_valid(_host):
+		_host = PortraitHost.new()
+		_host.dim = true
+		_host.zoom = true
+		_host.auto_hide = true
+		_host.layer = 60
+		add_child(_host)
+	return _host.vp
+
+
+func _over(node: Node) -> void:
+	_cards().add_child(node)
 
 
 func _text(text: String, at: Vector2, px: int, col: Color, outline := 0) -> void:
@@ -250,9 +385,8 @@ static func chilli(ci: CanvasItem, c: Vector2, lit: bool, k := 1.0) -> void:
 
 
 func _draw() -> void:
-	var v := size
-	var cx := v.x / 2.0
-	var y0 := 230.0 + _top
+	var cx := _lx
+	var y0 := _y0
 	var L := Daily.puzzle_for(_day)
 	var r := Progress.daily_record(_day)
 	_text("DAILY PUZZLE" if not _past else "FROM THE ARCHIVE · %s" % Daily.short_date(_day).to_upper(), Vector2(cx, y0), 46, Palette.TEXT_SOFT)
@@ -268,17 +402,17 @@ func _draw() -> void:
 				_chilli(Vector2(cx - 150 - (n - 3) * 80 + i * 56, y0 + 392), i < L.spice)
 			_text(word, Vector2(cx + 60 + (n - 3) * 50, y0 + 392), 40, Palette.CRASH if L.spice >= 3 else Palette.TEXT_SOFT)
 
-	var sy := y0 + 520.0
+	var sy := y0 + 380.0 + _band_h
 	if _past:
 		_draw_past(cx, sy, r)
 	else:
 		_draw_streak(cx, sy, r)
 
 	# The last seven days (to this one).
-	var dy := sy + 280.0
+	var dy := _week_y
 	for i in 7:
 		var day := _day - 6 + i
-		var x := cx + (i - 3) * 120.0
+		var x := _rx + (i - 3) * 120.0
 		var rec := Progress.daily_record(day)
 		var col := Color(Palette.TEXT, 0.1)
 		if rec.get("done", false):
@@ -298,6 +432,8 @@ func _draw() -> void:
 		var f := UiTheme.font()
 		var w := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
 		draw_string(f, Vector2(x - w / 2.0, dy + 90), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Palette.TEXT_SOFT)
+	if _slots_on and _tend:
+		_draw_slots()
 	# Solved and not shared yet: please, tell someone.
 	if _share and not _past and not r.get("shared", false) and (_modal == null or not is_instance_valid(_modal)):
 		Daily.draw_beg(self, _share.position + Vector2(_share.size.x / 2.0, 0), Daily.beg(_day), _t)
@@ -305,8 +441,113 @@ func _draw() -> void:
 
 ## Where the streak freeze chip was last drawn (INF: it isn't showing). A tap on it says what it is.
 var _freeze_at := Vector2.INF
+var _fire_at := Rect2()
+## The streak's world behind the screen (FireScene), and how tall its strip is.
+var _scene: FireScene
+var _band_h := 180.0
+var _tend: JuicyButton
+var _tend_can := false
+
+## The three flame slots (see _ready): `_slots_from` were lit last time, `_slots_to` are lit now, and the
+## ones between light one after another, `_slots_t` seconds in.
+const SLOT_WAIT := 0.7           # before the first new one lights
+const SLOT_EACH := 0.55          # between one lighting and the next
+const SLOT_FLARE := 0.9          # all three lit: this long, then the button
+var _slots_on := false
+var _slots_from := 0
+var _slots_to := 0
+var _slots_t := 0.0
+var _slots_lit := 0              # how many have had their sound and sparks this visit
+var _slots_fx: Fx
+var _tour: FireTour
+
+
+func _slot_at(i: int) -> Vector2:
+	return _tend.position + _tend.size / 2.0 + Vector2((i - (FireWorld.TEND_AT - 1) / 2.0) * 132.0, 0.0)
+
+
+## When slot `i` lights, on the slots' clock (-1: it was lit already; INF: not this visit).
+func _slot_when(i: int) -> float:
+	if i < _slots_from:
+		return -1.0
+	if i >= _slots_to:
+		return INF
+	return SLOT_WAIT + (i - _slots_from) * SLOT_EACH
+
+
+func _slots_step(delta: float) -> void:
+	_slots_t += delta
+	if _slots_lit == 0:
+		_slots_lit = _slots_from
+	while _slots_lit < _slots_to and _slots_t >= _slot_when(_slots_lit):
+		Sfx.play("click", 1.0 + 0.18 * _slots_lit)
+		Sfx.haptic(8, 0.5, "daily_screen:slot")
+		_slots_fx.burst(_slot_at(_slots_lit), Daily.EMBER, 8, 300.0, 10.0)
+		_slots_lit += 1
+	if _slots_to < FireWorld.TEND_AT or not Progress.tend_open():
+		return
+	# All three: they flare, and the button takes their place.
+	var done_at := maxf(_slot_when(FireWorld.TEND_AT - 1), 0.0) + SLOT_FLARE
+	if _slots_t >= done_at:
+		_slots_on = false
+		Progress.tend_saw(FireWorld.TEND_AT)
+		for i in FireWorld.TEND_AT:
+			_slots_fx.burst(_slot_at(i), Daily.EMBER, 10, 420.0, 12.0)
+		_slots_fx.ring(_tend.position + _tend.size / 2.0, Daily.EMBER, 260.0)
+		Sfx.play("win", 1.2)
+		Sfx.haptic(14, 0.8, "daily_screen:tend_open")
+		_tend.visible = true
+		_tend.pop()
+
+
+func _draw_slots() -> void:
+	var all := _slots_to >= FireWorld.TEND_AT and Progress.tend_open()
+	var flare := 0.0
+	if all:
+		flare = clampf((_slots_t - maxf(_slot_when(FireWorld.TEND_AT - 1), 0.0)) / SLOT_FLARE, 0.0, 1.0)
+	for i in FireWorld.TEND_AT:
+		var c := _slot_at(i)
+		var since := _slots_t - _slot_when(i)
+		var lit := since >= 0.0
+		# The socket: a dark hollow with a ring round it.
+		draw_circle(c + Vector2(0, 5), 54.0, Color(0, 0, 0, 0.12))
+		draw_circle(c, 52.0, Color(Palette.TEXT, 0.10))
+		draw_arc(c, 52.0, 0.0, TAU, 40, Color(Palette.TEXT, 0.22) if not lit else Color(Daily.EMBER, 0.9), 5.0, true)
+		if not lit:
+			Icons.draw(self, "flame", c + Vector2(0, 2), 62.0, Color(Palette.TEXT, 0.13))
+			continue
+		# Lit: a warm glow, and a little fire that jumps up as it catches.
+		var k := 1.0 if since > 0.5 else 1.0 + 0.5 * sin(minf(since / 0.5, 1.0) * PI) * (1.0 - since / 0.5)
+		k *= clampf(since / 0.12, 0.05, 1.0) if _slot_when(i) >= 0.0 else 1.0      # (never nothing: a flame of no size can't be drawn)
+		k *= 1.0 + 0.35 * sin(flare * PI)
+		draw_circle(c, 47.0 + 12.0 * flare, Color(Daily.EMBER, 0.26 + 0.3 * flare))
+		# (A plain flame, flickering: at this size a campfire with its stones is a smudge.)
+		var lick := 1.0 + 0.05 * sin(_t * 9.0 + i * 2.1) + 0.03 * sin(_t * 15.0 + i)
+		Icons.draw(self, "flame", c + Vector2(0, 4.0 - 6.0 * (lick - 1.0) * 10.0 * 0.1), 78.0 * k * lick, Daily.EMBER)
+
+## Tending the flames (FireTend): where streak points are spent.
+func open_tend() -> void:
+	if _modal != null and is_instance_valid(_modal):
+		return
+	if _tend == null or not _tend.visible:
+		return           # (not out yet: the flame slots are still filling)
+	Sfx.play("click")
+	var ft := FireTend.new()
+	_modal = ft
+	add_child(ft)          # (it lays itself out for a wide screen: no column)
+	ft.closed.connect(func():
+		_modal = null
+		# Back from tending: the strip shows what was just bought or put away.
+		if _scene:
+			_scene.world = Progress.fire_world(_day)
+			_scene.refresh())
+
 
 func _gui_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and not _past and _fire_at.has_point(e.position):
+		accept_event()
+		open_tend()
+		return
 	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and _freeze_at != Vector2.INF \
 			and Rect2(_freeze_at - Daily.FREEZE_CHIP / 2.0, Daily.FREEZE_CHIP).grow(16.0).has_point(e.position):
 		accept_event()
@@ -321,13 +562,14 @@ func _gui_input(e: InputEvent) -> void:
 ## Today's streak, with fire that grows with it, and a line under it.
 func _draw_streak(cx: float, sy: float, r: Dictionary) -> void:
 	var streak := Progress.streak(_day)
-	var flames := clampi(streak, 1, 7)
-	for i in flames:
-		var x := cx + (i - (flames - 1) / 2.0) * 84.0
-		if streak > 0:
-			AnimeFire.draw_flame(self, Vector2(x, sy + 30), 70, 110 + 8.0 * i + 10.0 * sin(_t * 3.0 + i), _t, i * 1.3, AnimeFire.palette(streak + 2))
-		else:
-			AnimeFire.draw_flame(self, Vector2(x, sy + 30), 70, 90, _t, 0.0, [Color(Palette.TEXT, 0.12), Color(Palette.TEXT, 0.08)])
+	# The streak's fire, at its size (FireScene; FireWorld.TIERS says how big by how many days): a tap tends it.
+	var tier := FireWorld.tier(streak)
+	if _scene:
+		_fire_at = _scene.bands[0]
+	else:
+		var fs := minf(130.0, 172.0 / (FireScene.HEIGHTS[tier] as float))
+		_fire_at = Rect2(cx - 220.0, sy - 140.0, 440.0, 190.0)
+		FireScene.draw_fire(self, Vector2(cx, sy + 44.0), fs, tier, _t)
 	_text("%d-day streak" % streak if streak != 1 else "1-day streak", Vector2(cx, sy + 100), 60, Palette.TEXT, 10)
 	# Showing up keeps the streak; solving it makes it grow.
 	var note := "Play today to keep the streak. Solve it to grow it."

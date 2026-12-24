@@ -8,16 +8,38 @@ const NUMBER := "0.7b"
 const NAME := "The Extra Mile"
 ## The iOS build number (export_presets.cfg's application/version), for bug reports. tools/testflight.sh
 ## keeps the two in step.
-const BUILD := 40
+const BUILD := 41
 ## What changed in this build since the last one uploaded, for the "new build" card (UpdateCard, via
 ## tools/release_note.gd) and the "New in this build" card the title opens once after an update (PatchNotes
 ## with build_only, Main._offer_build_notes). Empty means the update card shows the version's top notes
 ## instead and the title shows nothing. Rewrite it for each build; clear it when NUMBER goes up.
+## This build's own name, big on its card (PatchNotes, build_only), the way an early-access game names a drop.
+const BUILD_NAME := "Slow Burn"
+const BUILD_TAGLINE := "Streak fire, friends, and a notice board."
+
+## What's in this build. A headline act is {art, tint, head, text}: `art` picks its little picture
+## (PatchNotes.Art), `text` may **bold** a phrase. A plain line is a footnote under "Also".
+## (tools/release_note.gd flattens the first three into the update card older builds show.)
+## Keep these short and plain: what it is and where to find it, nothing more (Steven, 21 Dec 2026).
 const BUILD_NOTES := [
-	"Closing the game no longer costs a daily try. Leave mid-try and it waits for you: same board, same undos, and the clock only counts time you were playing.",
-	"Your daily streak survives a bad day. Play the daily at all and the streak is safe; solving it is what makes it grow. If you ran out of tries before this build, your streak is back.",
-	"Streak freezes: every Perfect badge earns one (up to 3). Miss a day and one saves your streak by itself. The snowflake on the daily's screen counts them.",
-	"The daily shows its clock now: an odometer in the corner, ticking over as you play.",
+	{"art": "fire", "tint": "ff7a3d", "head": "Streak fire",
+		"text": "Your daily streak is a fire now. It grows as the streak does."},
+	{"art": "friends", "tint": "4d8dff", "head": "Friends",
+		"text": "Add friends by code on the daily screen. See their scores and replays."},
+	{"art": "speed", "tint": "f2a100", "head": "Daily scoring",
+		"text": "Every second faster scores more. New badges."},
+	{"art": "sage", "tint": "a26bf5", "head": "Streak points",
+		"text": "They work differently. Tap the ember on your score card."},
+	{"art": "board", "tint": "c9853a", "head": "Notice board",
+		"text": "After job 100, on the map. Leave a note for other players."},
+	{"art": "adult", "tint": "e8503f", "head": "Over 18 switch",
+		"text": "In Options. Off keeps notice boards clean."},
+	{"art": "calendar", "tint": "38b6c4", "head": "14 new dailies",
+		"text": "Through 31 January."},
+	"Sideways: the board turns to fill the screen. Map, daily, garage, archive, friends and tending use the full width.",
+	"Chute direction: Options, Controls.",
+	"Fixed: 'Everyone' on the friends card froze the game.",
+	"Fixed: 'Awaiting pickup' cut off with a side chute.",
 ]
 
 const NOTES := [
@@ -26,6 +48,7 @@ const NOTES := [
 		"TIRE ARMOR! Finish job 100 and the town chips in: from job 101 on you can bash over torn-up road once a job. Your own tracks, or road somebody wrecked before you got there. It takes you across, not back. Sometimes it's the only way through. Sometimes it's bait.",
 		"Torn-up road: the Baron's wrecking crews got there first. Only your one bash crosses it.",
 		"Daily archive: missed a daily? Play it from the Archive on the daily screen. It won't count toward your streak.",
+		"Kinder dailies: closing the game never costs a try, a bad day doesn't end your streak, and a Perfect earns a streak freeze for the day you miss. The day's clock is an odometer in the corner.",
 		"Jobs 50, 100 and 150 throw a party. Then brag about it.",
 		"New late-game rewards from the bosses and chests after job 110: six living trails, four animated button skins, a fish tank, and two paint jobs.",
 		"Every zone dresses its own empty lots now, from cactus to kilns to rockets.",

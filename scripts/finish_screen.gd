@@ -78,6 +78,12 @@ var _panels := 0
 var _paid := false
 var _shake := 0.0
 var _center := Vector2.ZERO
+## Sideways (Game shows the card full width then): the banner and the van have the left half, and the stat
+## rows, the rewards and the buttons a column on the right, centred on `_sx`. Upright they're all one column.
+var _wide := false
+var _sx := 0.0
+## Game's way of showing a pop-up (sideways: in the tall column). The cards this opens over itself go by it.
+var over := Callable()
 var _band := 0.0
 var _unlock_shown := false
 var _tag: ItemTag
@@ -161,18 +167,27 @@ func _ready() -> void:
 
 func _layout_points() -> void:
 	var v := get_viewport_rect().size
-	_center = Vector2(v.x * 0.5, v.y * 0.36)
+	_wide = v.x > v.y
+	_center = Vector2(v.x * 0.27, v.y * 0.4) if _wide else Vector2(v.x * 0.5, v.y * 0.36)
+	_sx = v.x * 0.73 if _wide else v.x * 0.5
+
+
+func _over(node: Node) -> void:
+	if over.is_valid():
+		over.call(node)
+	else:
+		add_child(node)
 
 
 func _layout_buttons() -> void:
 	var v := get_viewport_rect().size
-	var y := v.y - UiTheme.insets(get_viewport()).y - 330.0
+	var y := v.y - UiTheme.insets(get_viewport()).y - (290.0 if _wide else 330.0)
 	if _share:
-		_share.position = Vector2(v.x / 2.0 - 400.0, y)
-		_next.position = Vector2(v.x / 2.0 + 20.0, y)
+		_share.position = Vector2(_sx - 400.0, y)
+		_next.position = Vector2(_sx + 20.0, y)
 	else:
-		_next.position = Vector2((v.x - _next.size.x) / 2.0, y)
-	_replay.position = Vector2((v.x - _replay.size.x) / 2.0, y + 176.0)
+		_next.position = Vector2(_sx - _next.size.x / 2.0, y)
+	_replay.position = Vector2(_sx - _replay.size.x / 2.0, y + 172.0)
 
 
 func _pop(u: float) -> float:
@@ -243,10 +258,10 @@ func _process(delta: float) -> void:
 			_fly_gas(from)
 		if new_item != "":
 			Sfx.play("kaching", 1.2, -3.0)
-			_fx.burst(_center + Vector2(0, 520), Cosmetics.tint(new_item), 24, 800.0, 22.0)
+			_fx.burst(_stat_pos(2) + Vector2(0, 50), Cosmetics.tint(new_item), 24, 800.0, 22.0)
 		elif found_key:
 			Sfx.play("sparkle", 0.9, -2.0)
-			_fx.burst(_center + Vector2(0, 520), Icons.GOLD, 24, 800.0, 22.0)
+			_fx.burst(_stat_pos(2) + Vector2(0, 50), Icons.GOLD, 24, 800.0, 22.0)
 	# A new find gets its own big moment, over the top.
 	if new_item != "" and not _unlock_shown and _t >= PAY_AT + 0.7:
 		_unlock_shown = true
@@ -257,7 +272,7 @@ func _process(delta: float) -> void:
 			_look_before = Progress.look_snapshot()
 			var card := UnlockCard.new()
 			card.item = new_item
-			add_child(card)
+			_over(card)
 			card.closed.connect(func():
 				_show_item_tag()
 				_item_done = true)
@@ -265,7 +280,7 @@ func _process(delta: float) -> void:
 		_jets_shown = true
 		var jc := JetsCard.new()
 		jc.won = true
-		add_child(jc)
+		_over(jc)
 	if milestone > 0 and not _party_shown and _t >= BUTTONS_AT + 0.25 and (new_item == "" or _item_done) and (not jets_new or _jets_shown):
 		_party_shown = true
 		var party := MilestoneParty.new()
@@ -273,8 +288,8 @@ func _process(delta: float) -> void:
 		party.done.connect(func():
 			var mc := MilestoneCard.new()
 			mc.job = milestone
-			add_child(mc))
-		add_child(party)
+			_over(mc))
+		_over(party)
 	if not _next.visible and _t >= BUTTONS_AT:
 		for b in [_next, _share]:
 			if b == null:
@@ -310,8 +325,9 @@ func _fly_gas(from: Vector2) -> void:
 
 
 func _stat_pos(i: int) -> Vector2:
-	var v := get_viewport_rect().size
-	return Vector2(v.x * 0.5, _center.y + 470.0 + i * 118.0)
+	if _wide:
+		return Vector2(_sx, 190.0 + UiTheme.insets(get_viewport()).x + i * 118.0)
+	return Vector2(_sx, _center.y + 470.0 + i * 118.0)
 
 
 # ---------------------------------------------------------------- drawing
@@ -347,23 +363,27 @@ func _draw() -> void:
 		rim = Color(Color.WHITE, 0.3)
 		top_lift = 0.06
 	var band_c := _center + Vector2(-v.x * 1.3 * (1.0 - slide), 0) + shake
+	# (Sideways it stops short, on a slant, to leave the right-hand column clear.)
+	var band_r := v.x * 0.235 if _wide else v.x
 	draw_set_transform(band_c, ang, Vector2.ONE)
-	draw_rect(Rect2(-v.x, -band_h / 2.0 - 34.0, v.x * 2.0, 22.0), rim)
-	draw_rect(Rect2(-v.x, -band_h / 2.0, v.x * 2.0, band_h), base_col)
-	draw_rect(Rect2(-v.x, -band_h / 2.0, v.x * 2.0, band_h * 0.42), base_col.lightened(top_lift))
-	draw_rect(Rect2(-v.x, band_h / 2.0 + 12.0, v.x * 2.0, 22.0), rim)
+	draw_rect(Rect2(-v.x, -band_h / 2.0 - 34.0, v.x + band_r, 22.0), rim)
+	draw_rect(Rect2(-v.x, -band_h / 2.0, v.x + band_r, band_h), base_col)
+	draw_rect(Rect2(-v.x, -band_h / 2.0, v.x + band_r, band_h * 0.42), base_col.lightened(top_lift))
+	draw_rect(Rect2(-v.x, band_h / 2.0 + 12.0, v.x + band_r, 22.0), rim)
 	if crushed:
 		# Hazard stripes along both edges of the band.
 		for edge in [-band_h / 2.0, band_h / 2.0 - 40.0]:
 			var x := -v.x
-			while x < v.x:
+			while x < band_r - 80.0:
 				draw_colored_polygon(PackedVector2Array([Vector2(x, edge), Vector2(x + 40, edge), Vector2(x + 80, edge + 40), Vector2(x + 40, edge + 40)]), ChallengeIntro.INK)
 				x += 80.0
 	# Speed streaks along the band.
 	for i in 9:
 		var y := -band_h / 2.0 + 30.0 + i * band_h / 9.0
 		var x := fmod(_t * 2600.0 + i * 977.0, v.x * 2.4) - v.x * 1.2
-		draw_rect(Rect2(x, y, 260.0 + 140.0 * (i % 3), 8.0), Color(1, 1, 1, 0.12 if Palette.night else 0.35))
+		var len := 260.0 + 140.0 * (i % 3)
+		if x + len <= band_r:
+			draw_rect(Rect2(x, y, len, 8.0), Color(1, 1, 1, 0.12 if Palette.night else 0.35))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# Fire behind the van.
 	if momentum > 0 and _t > SLAM_AT - 0.05:
@@ -378,17 +398,17 @@ func _draw() -> void:
 			label = side_kind
 		if level.title != "":
 			label += "  ·  " + level.title.to_upper()
-		_skewed(label, Vector2(v.x / 2.0 + (1.0 - k) * 600.0, _center.y - 300.0) + shake, 52, Color.WHITE, INK, 10, 1.0)
+		_skewed(label, Vector2(_center.x + (1.0 - k) * 600.0, _center.y - 300.0) + shake, 52, Color.WHITE, INK, 10, 1.0)
 	# DELIVERED!
 	if _t > SLAM_AT - 0.08:
 		var u := (_t - SLAM_AT + 0.08) / 0.16
 		var s := lerpf(3.2, 1.0, _out(u))
 		var alpha := clampf(u * 2.0, 0.0, 1.0)
 		if crushed:
-			_skewed("BARON" if boss else "CHALLENGE", Vector2(v.x / 2.0, _center.y + 205.0) + shake, int(84 * s), Color.WHITE, INK, 14, alpha, Color(base_col.darkened(0.3), alpha))
-			_skewed("BEATEN!" if boss else "CRUSHED!", Vector2(v.x / 2.0, _center.y + 320.0) + shake, int(156 * s), Color("fff3c4"), INK, 18, alpha, Color(Color("ff5a3c"), alpha))
+			_skewed("BARON" if boss else "CHALLENGE", Vector2(_center.x, _center.y + 205.0) + shake, int(84 * s), Color.WHITE, INK, 14, alpha, Color(base_col.darkened(0.3), alpha))
+			_skewed("BEATEN!" if boss else "CRUSHED!", Vector2(_center.x, _center.y + 320.0) + shake, int(156 * s), Color("fff3c4"), INK, 18, alpha, Color(Color("ff5a3c"), alpha))
 		else:
-			_skewed(_word, Vector2(v.x / 2.0, _center.y + 300.0) + shake, int(150 * s), Color("fff3c4"), INK, 18, alpha, Color(base_col.darkened(0.25), alpha))
+			_skewed(_word, Vector2(_center.x, _center.y + 300.0) + shake, int(150 * s), Color("fff3c4"), INK, 18, alpha, Color(base_col.darkened(0.25), alpha))
 	# Stat panels.
 	var stats := [["TIME", Daily.clock(secs)], ["PACKAGES", ""], ["MOMENTUM", "×%d" % momentum if momentum > 0 else "–"]]
 	for i in mini(_panels, 3):
@@ -407,25 +427,25 @@ func _draw() -> void:
 		if prize_line != "":
 			parts.append(prize_line)
 		if not parts.is_empty():
-			_centered("   ".join(parts), Vector2(v.x / 2.0, y), int(44 * k), Color("ffe08a"))
+			_centered("   ".join(parts), Vector2(_sx, y), int(44 * k), Color("ffe08a"))
 		if new_item != "":
 			pass        # the item's tag (ItemTag) is there instead, once its card closes
 		elif found_key:
-			_centered("KEY FOUND! (%d in hand) It opens a locked detour." % Progress.keys, Vector2(v.x / 2.0, y + 66.0), int(40 * k), Color("ffe08a"))
+			_centered("KEY FOUND! (%d in hand) It opens a locked detour." % Progress.keys, Vector2(_sx, y + 66.0), int(40 * k), Color("ffe08a"))
 		elif missed_key:
-			_centered("A key was lying on the road...", Vector2(v.x / 2.0, y + 66.0), int(36 * k), Color(1, 1, 1, 0.65))
+			_centered("A key was lying on the road...", Vector2(_sx, y + 66.0), int(36 * k), Color(1, 1, 1, 0.65))
 		elif missed_item:
-			_centered("Something shiny was on the road...", Vector2(v.x / 2.0, y + 66.0), int(36 * k), Color(1, 1, 1, 0.65))
+			_centered("Something shiny was on the road...", Vector2(_sx, y + 66.0), int(36 * k), Color(1, 1, 1, 0.65))
 		if bonus_line != "":
-			_centered("BONUS: " + bonus_line + "!", Vector2(v.x / 2.0, y - 66.0), int(40 * k), Color("9ff0c4"))
+			_centered("BONUS: " + bonus_line + "!", Vector2(_sx, y - 66.0), int(40 * k), Color("9ff0c4"))
 		if note != "":
 			var note_lines := note.split("\n")
 			for i in note_lines.size():
-				_centered(note_lines[i], Vector2(v.x / 2.0, y - 25.0 + i * 50.0), int((42 if i == 0 else 36) * k), Color("ffe08a") if i == 0 else Color(1, 1, 1, 0.85))
+				_centered(note_lines[i], Vector2(_sx, y - 25.0 + i * 50.0), int((42 if i == 0 else 36) * k), Color("ffe08a") if i == 0 else Color(1, 1, 1, 0.85))
 	# A rush still on the clock: over the Next button, throbbing (the clock's waiting for the next job).
 	if rush_line != "" and _next.visible:
 		var px := int(44 * (1.0 + 0.04 * sin(_t * 6.0)))
-		_centered(rush_line, Vector2(v.x / 2.0, _next.position.y - 34.0), px, RushRing.GOLD)
+		_centered(rush_line, Vector2(_sx, _next.position.y - 34.0), px, RushRing.GOLD)
 	# Today's daily solved: please, tell someone.
 	if beg != "" and _share and _share.visible:
 		Daily.draw_beg(self, _share.position + Vector2(_share.size.x / 2.0, 0), beg, _t, clampf((_t - BUTTONS_AT - 0.4) / 0.3, 0.0, 1.0))
@@ -569,7 +589,7 @@ func _show_item_tag() -> void:
 	var can_wear := Cosmetics.kind_of(new_item) != "" and Cosmetics.kind_of(new_item) != "topper" and Progress.owns(new_item) \
 			and not (Progress.wearing(new_item) and _look_before.is_empty())
 	var total := 620.0 + (250.0 if can_wear else 0.0)
-	_tag.position = Vector2((get_viewport_rect().size.x - total) / 2.0, y)
+	_tag.position = Vector2(_sx - total / 2.0, y)
 	if can_wear:
 		_equip = JuicyButton.new()
 		_equip.font_px = 38
@@ -595,5 +615,5 @@ func _show_item_tag() -> void:
 		var card := UnlockCard.new()
 		card.item = new_item
 		card.wrapped = false
-		add_child(card))
+		_over(card))
 	add_child(_tag)

@@ -379,3 +379,8 @@ func _draw_hand() -> void:
 		# Where it's pressing.
 		_root.draw_circle(tip, t * 0.2, Color(1, 1, 1, 0.22 * alpha))
 	DrawUtil.hand(_root, tip + off, t * 0.95 * press, alpha)
+
+
+## Sideways (PortraitHost): what's behind this card runs right out to the column's edges, so it fades there.
+func land_bleed() -> bool:
+	return true

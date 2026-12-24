@@ -11,24 +11,50 @@ const UNLOCK_AT := 11
 ## Tries a day (the first go and five restarts). Out of them, today's is over.
 const MAX_TRIES := 6
 ## What a solved daily can earn, in the order the score card deals them: [emoji (for the text that's shared;
-## on screen each has a drawn icon, draw_badge_icon: emoji don't show on the phone), what it says, points]. Points
-## 0 is a gold achievement (worth bragging about, no points). The streak's is per day (up to 30); its text
-## takes the count. The ids are what's saved and sent, so the words can change.
+## on screen each has a drawn icon, draw_badge_icon: emoji don't show on the phone), what it says, points].
+## Points 0 is a gold achievement (worth bragging about, no points); -1 is worked out on the day and kept
+## with the record (its "pts"): the speed badges (speed_points: every second counts, not just the three
+## lines the names are drawn at) and the streak's (FireWorld.primes_upto: as many points as there are prime
+## numbers up to the streak, which also bank as streak points to spend at the fire). The one-pointers are
+## for fun: nobody should leave with nothing. The ids are what's saved and sent, so the words can change.
 const BADGES := {
 	"delivered": ["✅", "Delivered!", 100],
 	"first_try": ["🎯", "First try", 50],
-	"no_undos": ["🧘", "No undos", 25],
+	"no_undos": ["🧘", "No undos all day", 25],
+	"clean": ["🧼", "Clean finish (no undos on the winning try)", 10],
 	"straight": ["📏", "Straight shot (the shortest route)", 30],
-	"express": ["⚡", "Express (under 20 seconds)", 40],
-	"speedy": ["💨", "Speedy (under 45 seconds)", 20],
-	"steady": ["⏱️", "Steady (under 90 seconds)", 10],
+	"express": ["⚡", "Express (under 20 seconds)", -1],
+	"speedy": ["💨", "Speedy (under 45 seconds)", -1],
+	"steady": ["⏱️", "Steady (under 90 seconds)", -1],
+	"unhurried": ["🐢", "Unhurried (the clock still pays a little)", -1],
 	"scenic": ["🌄", "Scenic route (the long way round)", 10],
 	"wire": ["😅", "Down to the wire (your last try)", 15],
-	"streak": ["🔥", "%d-day streak", 1],
+	"streak": ["🔥", "%d-day streak", -1],
+	"second": ["🥈", "Second wind (won it on try 2)", 1],
+	"stubborn": ["🐂", "Stubborn (won it on try %d)", 1],
+	"close": ["🤏", "So close (one tile off the shortest)", 1],
+	"spent": ["↩️", "Undo enthusiast (every free undo spent)", 1],
+	"sunday": ["🚜", "Sunday driver (over five minutes)", 1],
+	"dot": ["🕛", "On the dot (the clock stopped on :00)", 1],
+	"early": ["🐓", "Early bird (before 7 a.m.)", 1],
+	"lunch": ["🥪", "Lunch break (solved between 12 and 1)", 1],
+	"owl": ["🦉", "Night owl (after 11 p.m.)", 1],
+	"weekend": ["🛋️", "Weekend shift", 1],
+	"back": ["🐎", "Back in the saddle (after a day off)", 1],
 	"perfect": ["✨", "Perfect (flawless run)", 0],
+	"prime": ["🔢", "Prime day (the fire pays more from today)", 0],
 	"best": ["🏆", "Personal best", 0],
 	"above": ["📈", "Above your average", 0],
+	"showed": ["🪑", "Showed up (your streak's safe)", 0],
+	"nearly": ["🤏", "Agonisingly close (one package short)", 0],
 }
+## What the badges that are now worked out on the day were worth before (records without "rules": 2).
+const OLD_PTS := {"express": 40, "speedy": 20, "steady": 10}
+## The most speed can pay, and how many seconds halve it.
+const SPEED_MAX := 60.0
+const SPEED_HALF := 40.0
+## Free undos a daily try has (the Undo enthusiast spent them all).
+const TRY_UNDOS := 5
 ## Badges worth putting in the share, most impressive first (the first one earned goes in).
 const SHOWOFF := ["perfect", "express", "best", "straight", "first_try"]
 ## Over the Share button once today's is solved (until it's been shared): the game, out of character, asking
@@ -139,39 +165,77 @@ static func unlocked() -> bool:
 	return p.is_complete(UNLOCK_AT) or p.completed.size() >= UNLOCK_AT or not p.daily.is_empty() or p.all_open
 
 
-## What a solved day earns: {ids (in order), score}. From its record (attempts, time, tiles, undos, shortest),
-## the scores of the days before it (`prior`), and the streak with it counted.
-static func earn(r: Dictionary, prior: Array, streak: int) -> Dictionary:
+## Points for the day's clock: SPEED_MAX at no time at all, halving every SPEED_HALF seconds (20 s: 42,
+## 45 s: 28, 90 s: 13, three minutes: 3), so a second saved is always worth something.
+static func speed_points(secs: float) -> int:
+	return int(round(SPEED_MAX * pow(0.5, maxf(secs, 0.0) / SPEED_HALF)))
+
+
+## What a solved day earns: {ids (in order), score, pts ({id: points} for the ones worked out here)}. From its
+## record (attempts, time, tiles, undos on the winning try, "undid": undos over the whole day, shortest,
+## "clock": the local minute it was solved, "back": yesterday wasn't played), the scores of the days before
+## it (`prior`), the streak with it counted, and the day (for the weekend; -1: not known).
+static func earn(r: Dictionary, prior: Array, streak: int, day := -1) -> Dictionary:
 	var ids := ["delivered"]
+	var pts := {}
 	var tries := int(r.get("attempts", 1))
 	var undos := int(r.get("undos", 0))
+	var undid := maxi(undos, int(r.get("undid", undos)))
 	var tiles := int(r.get("tiles", 0))
 	var shortest := int(r.get("shortest", 0))
 	var secs := float(r.get("time", 999.0))
 	if tries <= 1:
 		ids.append("first_try")
-	if undos == 0:
+	if undid == 0:
 		ids.append("no_undos")
+	elif undos == 0:
+		ids.append("clean")          # (none on the try that won; earlier tries used some)
 	var straight := shortest > 0 and tiles > 0 and tiles <= shortest
 	if straight:
 		ids.append("straight")
-	if secs < 20.0:
-		ids.append("express")
-	elif secs < 45.0:
-		ids.append("speedy")
-	elif secs < 90.0:
-		ids.append("steady")
+	var speed := "express" if secs < 20.0 else ("speedy" if secs < 45.0 else ("steady" if secs < 90.0 else "unhurried"))
+	pts[speed] = speed_points(secs)
+	if pts[speed] > 0:
+		ids.append(speed)
 	if shortest > 0 and tiles >= shortest + 6:
 		ids.append("scenic")
 	if tries >= MAX_TRIES:
 		ids.append("wire")
 	if streak > 0:
 		ids.append("streak")
+		pts["streak"] = FireWorld.primes_upto(streak)
+	# The one-pointers.
+	if tries == 2:
+		ids.append("second")
+	elif tries > 2 and tries < MAX_TRIES:
+		ids.append("stubborn")
+	if shortest > 0 and tiles == shortest + 1:
+		ids.append("close")
+	if undos >= TRY_UNDOS:
+		ids.append("spent")
+	if secs >= 300.0:
+		ids.append("sunday")
+	if secs >= 1.0 and int(round(secs)) % 60 == 0:
+		ids.append("dot")
+	var clock := int(r.get("clock", -1))
+	if clock >= 0 and not late(r):
+		if clock < 7 * 60:
+			ids.append("early")
+		elif clock >= 12 * 60 and clock < 13 * 60:
+			ids.append("lunch")
+		elif clock >= 23 * 60:
+			ids.append("owl")
+	if day >= 0 and not late(r) and weekday(day) in [0, 6]:
+		ids.append("weekend")
+	if r.get("back", false):
+		ids.append("back")
 	var score := 0
 	for id in ids:
-		score += mini(streak, 30) if id == "streak" else int(BADGES[id][2])
-	if tries <= 1 and undos == 0 and straight:
+		score += int(pts[id]) if pts.has(id) else int(BADGES[id][2])
+	if tries <= 1 and undid == 0 and straight:
 		ids.append("perfect")
+	if streak > 1 and FireWorld.is_prime(streak):
+		ids.append("prime")
 	if not prior.is_empty():
 		var best := 0
 		var total := 0
@@ -182,14 +246,50 @@ static func earn(r: Dictionary, prior: Array, streak: int) -> Dictionary:
 			ids.append("best")
 		elif prior.size() >= 3 and score > total / prior.size():
 			ids.append("above")
-	return {"ids": ids, "score": score}
+	return {"ids": ids, "score": score, "pts": pts}
 
 
-## A badge as the score card shows it: {id, icon, text, pts (0: a gold one)}.
-static func badge(id: String, streak := 0) -> Dictionary:
+## What a day that ran out of tries still gets (gold, no points: it was never solved): turning up, and
+## a nod if the best try was one package short.
+static func consolation(r: Dictionary, packages: int) -> Array:
+	var ids := ["showed"]
+	var best := int(r.get("reach", 0))
+	for got in r.get("tries", []):
+		best = maxi(best, int(got))
+	if packages > 1 and best == packages - 1:
+		ids.append("nearly")
+	return ids
+
+
+## 0 Sunday to 6 Saturday (day 0, 1970-01-01, was a Thursday).
+static func weekday(day: int) -> int:
+	return posmod(day + 4, 7)
+
+
+## What badge `id` was worth on the day of record `r` (0: a gold one).
+static func badge_points(id: String, r: Dictionary) -> int:
+	var kept = r.get("pts", {})
+	if kept is Dictionary and kept.has(id):
+		return int(kept[id])
+	if int(r.get("rules", 1)) < 2:
+		# A day scored by the first rules: fixed speed points, and a point a day of streak (up to 30).
+		if id == "streak":
+			return mini(int(r.get("streak", 0)), 30)
+		if OLD_PTS.has(id):
+			return int(OLD_PTS[id])
+	return maxi(int((BADGES.get(id, ["", "", 0]) as Array)[2]), 0)
+
+
+## A badge as the score card shows it: {id, icon, text, pts (0: a gold one)}, on the day of record `r`
+## ({}: any day, for the lists: a worked-out one says -1).
+static func badge(id: String, r := {}) -> Dictionary:
 	var b: Array = BADGES.get(id, ["⭐", id, 0])
-	var text := str(b[1]) % streak if id == "streak" else str(b[1])
-	return {"id": id, "icon": str(b[0]), "text": text, "pts": mini(streak, 30) if id == "streak" else int(b[2])}
+	var text := str(b[1])
+	if id == "streak":
+		text = text % int(r.get("streak", 0))
+	elif id == "stubborn":
+		text = (text % int(r.get("attempts", 3))) if not r.is_empty() else "Stubborn (won it on try 3, 4 or 5)"
+	return {"id": id, "icon": str(b[0]), "text": text, "pts": int(b[2]) if r.is_empty() else badge_points(id, r)}
 
 
 ## A badge's picture, about `s` across, centred on `c` (emoji don't draw on the phone, so these are drawn).
@@ -264,6 +364,96 @@ static func draw_badge_icon(ci: CanvasItem, id: String, c: Vector2, s: float, t 
 			var pts := PackedVector2Array([c + Vector2(-0.3, 0.2) * s, c + Vector2(-0.08, 0.0) * s, c + Vector2(0.06, 0.1) * s, c + Vector2(0.28, -0.18) * s])
 			ci.draw_polyline(pts, Color("2f9e63"), s * 0.1, true)
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0.36, -0.28) * s, c + Vector2(0.1, -0.24) * s, c + Vector2(0.32, -0.02) * s]), Color("2f9e63"))
+		"clean":
+			# A sparkle on a clean plate.
+			ci.draw_circle(c, s * 0.5, Color("7cc9f2"))
+			ci.draw_circle(c, s * 0.32, Color.WHITE)
+			Icons.star(ci, c, s * 0.2, Color("4d8dff"), sin(t * 2.0) * 0.2)
+		"unhurried":
+			# A snail.
+			ci.draw_circle(c, s * 0.5, Color("cfe8b8"))
+			ci.draw_line(c + Vector2(-0.3, 0.22) * s, c + Vector2(0.3, 0.22) * s, Color("8a6f4d"), s * 0.13, true)
+			ci.draw_circle(c + Vector2(-0.06, 0.0) * s, s * 0.21, Color("e2903a"))
+			ci.draw_arc(c + Vector2(-0.06, 0.0) * s, s * 0.1, 0.0, TAU * 0.8, 12, ink, s * 0.05, true)
+			ci.draw_line(c + Vector2(0.26, 0.2) * s, c + Vector2(0.32, -0.04) * s, Color("8a6f4d"), s * 0.07, true)
+			ci.draw_circle(c + Vector2(0.32, -0.06) * s, s * 0.05, ink)
+		"second", "stubborn":
+			# A medal with the try's place on it (2), or a pair of horns (stubborn).
+			ci.draw_circle(c, s * 0.5, Color("c9d1dc") if id == "second" else Color("c98a5a"))
+			if id == "second":
+				ci.draw_circle(c, s * 0.33, Color("eef2f7"))
+				var f2 := UiTheme.font()
+				var px := int(s * 0.5)
+				ci.draw_string(f2, c + Vector2(-f2.get_string_size("2", HORIZONTAL_ALIGNMENT_LEFT, -1, px).x / 2.0, px * 0.35), "2", HORIZONTAL_ALIGNMENT_LEFT, -1, px, ink)
+			else:
+				ci.draw_circle(c + Vector2(0, 0.08) * s, s * 0.24, Color("6e4a2f"))
+				ci.draw_arc(c + Vector2(-0.24, -0.08) * s, s * 0.16, PI * 0.5, PI * 1.5, 10, Color.WHITE, s * 0.08, true)
+				ci.draw_arc(c + Vector2(0.24, -0.08) * s, s * 0.16, -PI * 0.5, PI * 0.5, 10, Color.WHITE, s * 0.08, true)
+				ci.draw_circle(c + Vector2(-0.09, 0.04) * s, s * 0.04, Color.WHITE)
+				ci.draw_circle(c + Vector2(0.09, 0.04) * s, s * 0.04, Color.WHITE)
+		"close", "nearly":
+			# Two dots, a hair apart.
+			ci.draw_circle(c, s * 0.5, Color("ffd9b0") if id == "close" else Color("e9c46a"))
+			ci.draw_circle(c + Vector2(-0.17, 0) * s, s * 0.14, ink)
+			ci.draw_circle(c + Vector2(0.17, 0) * s, s * 0.14, Color("e8473c"))
+		"spent":
+			# The undo arrow, five times happy.
+			ci.draw_circle(c, s * 0.5, Color("8b7fd8"))
+			Icons.draw(ci, "undo", c, s * 0.72, Color.WHITE)
+		"sunday":
+			# A deck chair's stripes.
+			ci.draw_circle(c, s * 0.5, Color("f6c453"))
+			for k in 3:
+				ci.draw_line(c + Vector2(-0.24 + 0.2 * k, 0.26) * s, c + Vector2(-0.04 + 0.2 * k, -0.26) * s, Color.WHITE if k != 1 else Color("e8473c"), s * 0.12, true)
+		"dot":
+			# A clock, both hands straight up.
+			ci.draw_circle(c, s * 0.5, Color("2b2233"))
+			ci.draw_circle(c, s * 0.36, Color.WHITE)
+			ci.draw_line(c, c + Vector2(0, -0.26) * s, ink, s * 0.09, true)
+			ci.draw_circle(c, s * 0.06, Color("e8473c"))
+		"early":
+			# A sun coming up.
+			ci.draw_circle(c, s * 0.5, Color("bfe3ff"))
+			ci.draw_circle(c + Vector2(0, 0.14) * s, s * 0.22, Color("ffb52e"))
+			ci.draw_rect(Rect2(c + Vector2(-0.4, 0.14) * s, Vector2(0.8, 0.3) * s), Color("bfe3ff"))
+			ci.draw_line(c + Vector2(-0.36, 0.14) * s, c + Vector2(0.36, 0.14) * s, ink, s * 0.07, true)
+			for k in 3:
+				var a := -PI * 0.5 + (k - 1) * 0.7
+				ci.draw_line(c + Vector2(0, 0.14) * s + Vector2(cos(a), sin(a)) * s * 0.3, c + Vector2(0, 0.14) * s + Vector2(cos(a), sin(a)) * s * 0.42, Color("ffb52e"), s * 0.06, true)
+		"lunch":
+			# A sandwich.
+			ci.draw_circle(c, s * 0.5, Color("d9f2e3"))
+			ci.draw_rect(Rect2(c + Vector2(-0.28, -0.22) * s, Vector2(0.56, 0.14) * s), Color("e8b46a"))
+			ci.draw_rect(Rect2(c + Vector2(-0.31, -0.08) * s, Vector2(0.62, 0.08) * s), Color("5fae5a"))
+			ci.draw_rect(Rect2(c + Vector2(-0.29, 0.0) * s, Vector2(0.58, 0.08) * s), Color("e8473c"))
+			ci.draw_rect(Rect2(c + Vector2(-0.28, 0.08) * s, Vector2(0.56, 0.14) * s), Color("e8b46a"))
+		"owl":
+			# A crescent moon and a star.
+			ci.draw_circle(c, s * 0.5, Color("2c2152"))
+			ci.draw_circle(c + Vector2(-0.04, 0.0) * s, s * 0.28, Color("ffe9a8"))
+			ci.draw_circle(c + Vector2(0.08, -0.08) * s, s * 0.24, Color("2c2152"))
+			Icons.star(ci, c + Vector2(0.24, -0.22) * s, s * 0.09 * (0.7 + 0.3 * sin(t * 5.0)), Color.WHITE)
+		"weekend":
+			# A sofa.
+			ci.draw_circle(c, s * 0.5, Color("ff9fb2"))
+			DrawUtil.rrect(ci, Rect2(c + Vector2(-0.28, -0.2) * s, Vector2(0.56, 0.3) * s), Color.WHITE, s * 0.08)
+			DrawUtil.rrect(ci, Rect2(c + Vector2(-0.36, 0.0) * s, Vector2(0.72, 0.2) * s), Color("fff1f4"), s * 0.07)
+			ci.draw_rect(Rect2(c + Vector2(-0.3, 0.2) * s, Vector2(0.08, 0.1) * s), ink)
+			ci.draw_rect(Rect2(c + Vector2(0.22, 0.2) * s, Vector2(0.08, 0.1) * s), ink)
+		"back":
+			# A horseshoe.
+			ci.draw_circle(c, s * 0.5, Color("9be7c4"))
+			ci.draw_arc(c + Vector2(0, -0.02) * s, s * 0.22, PI * 0.85, PI * 2.15, 16, ink, s * 0.12, true)
+			ci.draw_line(c + Vector2(-0.2, 0.08) * s, c + Vector2(-0.2, 0.26) * s, ink, s * 0.12, true)
+			ci.draw_line(c + Vector2(0.2, 0.08) * s, c + Vector2(0.2, 0.26) * s, ink, s * 0.12, true)
+		"prime":
+			# A flame with an ember-bright core: the fire got hotter.
+			ci.draw_circle(c, s * 0.5, Color("3a2a4d"))
+			AnimeFire.draw_flame(ci, c + Vector2(0, s * 0.36), s * 0.52, s * 0.74, t, 2.0, AnimeFire.palette(8))
+		"showed":
+			# A raised hand: present.
+			ci.draw_circle(c, s * 0.5, Color("b7a98f"))
+			Icons.draw(ci, "hand", c, s * 0.66, Color.WHITE)
 		_:
 			Icons.star(ci, c, s * 0.45, Color("ffc53d"))
 
@@ -324,6 +514,47 @@ static func draw_freeze_chip(ci: CanvasItem, c: Vector2, n: int, k := 1.0) -> vo
 	var text := str(n)
 	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 	ci.draw_string(f, Vector2(c.x + sz.y * 0.36 - w / 2.0, c.y + px * 0.35), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(Palette.TEXT, a))
+
+
+## A streak point: an ember (a glowing coal with a bright heart). What a streak pays and the fire's spent with.
+const EMBER := Color("ff7a1a")
+
+static func draw_sp(ci: CanvasItem, c: Vector2, s: float, a := 1.0) -> void:
+	var pts := PackedVector2Array()
+	var core := PackedVector2Array()
+	for k in 6:
+		var ang := TAU * k / 6.0 - PI / 2.0
+		pts.append(c + Vector2(cos(ang), sin(ang)) * s * 0.5)
+		core.append(c + Vector2(cos(ang), sin(ang)) * s * 0.26 + Vector2(0, s * 0.03))
+	ci.draw_colored_polygon(pts, Color(Color("d9480f"), a))
+	var mid := PackedVector2Array()
+	for k in 6:
+		var ang := TAU * k / 6.0 - PI / 2.0
+		mid.append(c + Vector2(cos(ang), sin(ang)) * s * 0.4 + Vector2(0, -s * 0.03))
+	ci.draw_colored_polygon(mid, Color(EMBER, a))
+	ci.draw_colored_polygon(core, Color(Color("ffd23f"), a))
+	ci.draw_circle(c + Vector2(-s * 0.06, -s * 0.05), s * 0.08, Color(1, 1, 1, 0.9 * a))
+
+
+## Streak points in hand: the ember and a count, on a pill (the freeze chip's twin). `k` scales it.
+static func draw_sp_chip(ci: CanvasItem, c: Vector2, n: int, k := 1.0) -> void:
+	var f := UiTheme.font()
+	var px := int(44 * k)
+	var text := str(n)
+	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	var sz := Vector2(maxf(FREEZE_CHIP.x * k, FREEZE_CHIP.y * k + w + 34.0 * k), FREEZE_CHIP.y * k)
+	var r := Rect2(c - sz / 2.0, sz)
+	DrawUtil.rrect(ci, Rect2(r.position + Vector2(0, 6) * k, r.size), Color(0, 0, 0, 0.14), sz.y / 2.0)
+	DrawUtil.rrect(ci, r, Palette.SURFACE, sz.y / 2.0)
+	var disc := c + Vector2(-sz.x / 2.0 + sz.y / 2.0, 0)
+	draw_sp(ci, disc, sz.y * 0.74)
+	ci.draw_string(f, Vector2(disc.x + sz.y * 0.5, c.y + px * 0.35), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Palette.TEXT)
+
+
+## How wide draw_sp_chip draws for `n`.
+static func sp_chip_size(n: int, k := 1.0) -> Vector2:
+	var w := UiTheme.font().get_string_size(str(n), HORIZONTAL_ALIGNMENT_LEFT, -1, int(44 * k)).x
+	return Vector2(maxf(FREEZE_CHIP.x * k, FREEZE_CHIP.y * k + w + 34.0 * k), FREEZE_CHIP.y * k)
 
 
 ## On the last try (or past it) and still not solved. The try may still be going: see out_of_tries.

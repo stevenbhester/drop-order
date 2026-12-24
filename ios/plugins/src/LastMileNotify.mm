@@ -18,9 +18,14 @@
 
 static NSString *const kFileName = @"lastmile_notify.json";
 static NSString *const kShareName = @"lastmile_share.json";
+// A friend's result comes as a push (the one notification a server sends). When the schedule file says
+// "push": true and notifications are allowed, this asks iOS for the phone's push address and leaves it
+// beside the schedule file as {"token": hex, "env": "dev" or "prod"}; the game hands it to the server.
+static NSString *const kPushName = @"lastmile_push.json";
 static NSString *const kPrefix = @"lm.";
 
-@interface LMNotify : NSObject
+@interface LMNotify : NSObject <UIApplicationDelegate>
+@property(nonatomic) BOOL pushAsked;        // asked iOS for the push address this launch
 @property(nonatomic, strong) NSTimer *timer;
 @property(nonatomic, copy) NSString *path;
 @property(nonatomic, strong) NSDate *seen;      // modification date of the file last acted on
@@ -44,6 +49,17 @@ static NSString *const kPrefix = @"lm.";
 		for (NSNotificationName n in @[ UIApplicationDidBecomeActiveNotification, UIApplicationWillResignActiveNotification,
 					UIApplicationDidEnterBackgroundNotification ]) {
 			[nc addObserver:self selector:@selector(poke) name:n object:nil];
+		}
+		// Godot's app delegate passes the push-address callbacks on to anything added as a "service".
+		Class godot = NSClassFromString(@"GDTApplicationDelegate");
+		SEL add = NSSelectorFromString(@"addService:");
+		if (godot && [godot respondsToSelector:add]) {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+			[godot performSelector:add withObject:self];
+#pragma clang diagnostic pop
+		} else {
+			NSLog(@"[LastMileNotify] no app delegate to hear the push address from");
 		}
 		self.timer = [NSTimer scheduledTimerWithTimeInterval:2.0 target:self selector:@selector(tick) userInfo:nil repeats:YES];
 		self.shareTimer = [NSTimer scheduledTimerWithTimeInterval:0.25 target:self selector:@selector(shareTick) userInfo:nil repeats:YES];
@@ -206,6 +222,31 @@ static NSString *const kPrefix = @"lm.";
 	}];
 }
 
+// The push address arrived: leave it for the game, beside the schedule file.
+- (void)application:(UIApplication *)application didRegisterForRemoteNotificationsWithDeviceToken:(NSData *)deviceToken {
+	const unsigned char *b = (const unsigned char *)deviceToken.bytes;
+	NSMutableString *hex = [NSMutableString stringWithCapacity:deviceToken.length * 2];
+	for (NSUInteger i = 0; i < deviceToken.length; i++) {
+		[hex appendFormat:@"%02x", b[i]];
+	}
+	NSString *p = [self findFile];
+	if (!p || hex.length == 0) {
+		return;
+	}
+	// (A build installed from Xcode carries its provisioning profile and gets a sandbox address; TestFlight
+	// and the App Store strip the profile and get a production one.)
+	BOOL dev = [[NSBundle mainBundle] pathForResource:@"embedded" ofType:@"mobileprovision"] != nil;
+	NSDictionary *out = @{ @"token" : hex, @"env" : dev ? @"dev" : @"prod" };
+	NSData *json = [NSJSONSerialization dataWithJSONObject:out options:0 error:nil];
+	NSString *dest = [[p stringByDeletingLastPathComponent] stringByAppendingPathComponent:kPushName];
+	[json writeToFile:dest atomically:YES];
+	NSLog(@"[LastMileNotify] push address kept (%@)", dev ? @"dev" : @"prod");
+}
+
+- (void)application:(UIApplication *)application didFailToRegisterForRemoteNotificationsWithError:(NSError *)error {
+	NSLog(@"[LastMileNotify] no push address: %@", error.localizedDescription);
+}
+
 // Replace our pending notifications with the plan's.
 - (void)apply {
 	NSArray *items = [self.plan[@"items"] isKindOfClass:[NSArray class]] ? self.plan[@"items"] : @[];
@@ -227,6 +268,10 @@ static NSString *const kPrefix = @"lm.";
 			if (!allowed) {
 				NSLog(@"[LastMileNotify] not allowed to notify (status %ld); cleared %lu", (long)st, (unsigned long)ours.count);
 				return;
+			}
+			if ([self.plan[@"push"] boolValue] && !self.pushAsked) {
+				self.pushAsked = YES;
+				dispatch_async(dispatch_get_main_queue(), ^{ [[UIApplication sharedApplication] registerForRemoteNotifications]; });
 			}
 			NSUInteger added = 0;
 			for (NSDictionary *it in items) {

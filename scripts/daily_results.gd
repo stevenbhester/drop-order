@@ -17,10 +17,12 @@ static var _sender: Sender
 
 
 static func base() -> String:
+	# (The last one given wins: the playtest harness passes a dead one first, and a test adds its own.)
+	var out := BASE
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--daily-url="):
-			return a.trim_prefix("--daily-url=").trim_suffix("/")
-	return BASE
+			out = a.trim_prefix("--daily-url=").trim_suffix("/")
+	return out
 
 
 ## Today's result (or the day's), as the server wants it, from its record.
@@ -52,11 +54,10 @@ static func payload(day: int) -> Dictionary:
 ## point it somewhere (--daily-url). Never a day played from the archive (Daily.late): the server's numbers
 ## are how everyone did on the day, and a late play isn't that.
 static func send(day: int) -> void:
-	if DebugRemote.on():
-		return              # (a simulated playtest: nothing's sent or kept)
 	if Daily.late(Progress.daily_record(day)):
 		return
-	if Progress.auto and base() == BASE:
+	# (A simulated playtest or the autotest sends nothing to the real server; to a test one, it does.)
+	if (DebugRemote.on() or Progress.auto) and base() == BASE:
 		return
 	var q := _read()
 	q[Daily.key(day)] = payload(day)

@@ -311,6 +311,28 @@ static func draw(ci: CanvasItem, icon: String, c: Vector2, s: float, col: Color)
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.2, -0.1) * s, c + Vector2(0.02, -0.52) * s, c + Vector2(0.24, -0.1) * s]), col)
 			ci.draw_circle(c + Vector2(0, 0.2) * s, s * 0.17, col.lightened(0.55))
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.12, 0.1) * s, c + Vector2(0.0, -0.12) * s, c + Vector2(0.12, 0.1) * s]), col.lightened(0.55))
+		"bell":
+			# A bell: its dome, its lip, its clapper.
+			ci.draw_circle(c + Vector2(0, -0.1) * s, s * 0.28, col)
+			ci.draw_rect(Rect2(c + Vector2(-0.28, -0.1) * s, Vector2(0.56, 0.3) * s), col)
+			DrawUtil.rrect(ci, Rect2(c + Vector2(-0.4, 0.16) * s, Vector2(0.8, 0.13) * s), col, s * 0.06)
+			ci.draw_circle(c + Vector2(0, 0.38) * s, s * 0.09, col)
+			ci.draw_circle(c + Vector2(0, -0.4) * s, s * 0.07, col)
+		"people":
+			# Two heads and shoulders, one behind the other.
+			ci.draw_circle(c + Vector2(0.2, -0.2) * s, s * 0.15, col.lerp(Color.WHITE, 0.35))
+			DrawUtil.rrect(ci, Rect2(c + Vector2(-0.04, 0.0) * s, Vector2(0.5, 0.34) * s), col.lerp(Color.WHITE, 0.35), s * 0.14)
+			ci.draw_circle(c + Vector2(-0.14, -0.14) * s, s * 0.19, col)
+			DrawUtil.rrect(ci, Rect2(c + Vector2(-0.44, 0.1) * s, Vector2(0.6, 0.34) * s), col, s * 0.16)
+		"wand":
+			# A wand with a star on its tip: arranging things.
+			ci.draw_line(c + Vector2(-0.4, 0.4) * s, c + Vector2(0.1, -0.1) * s, col, s * 0.13, true)
+			star(ci, c + Vector2(0.2, -0.2) * s, s * 0.28, col)
+			ci.draw_circle(c + Vector2(-0.28, -0.3) * s, s * 0.05, col)
+			ci.draw_circle(c + Vector2(0.38, 0.22) * s, s * 0.05, col)
+		"pencil":
+			ci.draw_line(c + Vector2(-0.22, 0.22) * s, c + Vector2(0.26, -0.26) * s, col, s * 0.2, true)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.4, 0.4) * s, c + Vector2(-0.34, 0.16) * s, c + Vector2(-0.16, 0.34) * s]), col)
 		"cone":
 			# A roadworks cone (its own colours): work in progress.
 			var orange := Color("ff7a1a")

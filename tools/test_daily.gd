@@ -128,5 +128,44 @@ func _init() -> void:
 		bad += 1
 	print("%s  a try left in hand is kept, and isn't out of tries till it's over" % ("ok  " if live_ok else "FAIL"))
 	q.free()
+	# Scoring (Daily.earn): the speed curve, undos over the whole day, the streak's prime pay, the one-pointers.
+	var score_cases := [
+		# [description, record, streak, ids it must have, ids it must not have, score (-1: not checked)]
+		["a perfect 15-second first day", {"attempts": 1, "time": 15.0, "tiles": 10, "shortest": 10, "undos": 0, "undid": 0}, 1,
+			["delivered", "first_try", "no_undos", "straight", "express", "perfect"], ["clean", "prime"], 100 + 50 + 25 + 30 + 46],
+		["undos on an earlier try: no 'No undos', but a clean finish", {"attempts": 2, "time": 50.0, "tiles": 12, "shortest": 10, "undos": 0, "undid": 3}, 1,
+			["clean", "second", "steady"], ["no_undos", "first_try", "perfect"], 100 + 10 + 25 + 1],
+		["undos on the winning try: neither", {"attempts": 1, "time": 50.0, "tiles": 12, "shortest": 10, "undos": 1, "undid": 1}, 1,
+			["first_try"], ["no_undos", "clean", "perfect"], -1],
+		["day 17 pays 7 and is a prime day", {"attempts": 1, "time": 15.0, "tiles": 10, "shortest": 10, "undos": 0}, 17,
+			["streak", "prime"], [], 100 + 50 + 25 + 30 + 46 + 7],
+		["day 100 pays 25, not 100", {"attempts": 1, "time": 15.0, "tiles": 10, "shortest": 10, "undos": 0}, 100,
+			["streak"], ["prime"], 100 + 50 + 25 + 30 + 46 + 25],
+		["one off the shortest, on the last try, in five minutes", {"attempts": Daily.MAX_TRIES, "time": 300.0, "tiles": 11, "shortest": 10, "undos": 0, "undid": 2}, 1,
+			["wire", "close", "sunday", "dot", "clean"], ["straight", "stubborn", "second"], -1],
+	]
+	for c in score_cases:
+		var e: Dictionary = Daily.earn(c[1], [], c[2])
+		var ok := true
+		for id in c[3]:
+			ok = ok and (e["ids"] as Array).has(id)
+		for id in c[4]:
+			ok = ok and not (e["ids"] as Array).has(id)
+		if c[5] >= 0:
+			ok = ok and int(e["score"]) == c[5]
+		if not ok:
+			bad += 1
+		print("%s  %-58s %d points  %s" % ["ok  " if ok else "FAIL", c[0], int(e["score"]), ", ".join(PackedStringArray(e["ids"]))])
+	# Faster always pays more, down to nothing; primes are counted right; the lawn's share of the empty tiles.
+	var curve_ok: bool = Daily.speed_points(0.0) == 60 and Daily.speed_points(40.0) == 30 and Daily.speed_points(10.0) > Daily.speed_points(13.0) \
+			and Daily.speed_points(30.0) > Daily.speed_points(80.0) and Daily.speed_points(80.0) > Daily.speed_points(200.0) and Daily.speed_points(900.0) == 0
+	var primes_ok: bool = FireWorld.primes_upto(1) == 0 and FireWorld.primes_upto(2) == 1 and FireWorld.primes_upto(10) == 4 \
+			and FireWorld.primes_upto(30) == 10 and FireWorld.primes_upto(100) == 25 and FireWorld.is_prime(97) and not FireWorld.is_prime(91)
+	var lawn_ok: bool = WorldLawn.share(0, 20) == 0 and WorldLawn.share(1, 20) == 7 and WorldLawn.share(10, 20) == 17 \
+			and WorldLawn.share(5, 3) == 3 and WorldLawn.share(2, 20) > WorldLawn.share(1, 20)
+	for chk in [["the speed curve", curve_ok], ["prime counting", primes_ok], ["the lawn's share of empty tiles", lawn_ok]]:
+		if not chk[1]:
+			bad += 1
+		print("%s  %s" % ["ok  " if chk[1] else "FAIL", chk[0]])
 	print("daily test: %s" % ("all ok" if bad == 0 else "%d FAILED" % bad))
 	quit(1 if bad > 0 else 0)

@@ -21,6 +21,8 @@ var game: Game
 var _strip: Control
 var _glass: Control
 var _secs := 0.0
+## Watching a friend's run (RunWatch): the clock to show, rolled to quickly (-1: the game's own).
+var shown := -1.0
 
 
 func _ready() -> void:
@@ -45,6 +47,10 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	if game == null or not is_instance_valid(game):
+		return
+	if shown >= 0.0:
+		_secs = clampf(move_toward(_secs, shown, maxf(absf(shown - _secs) * 6.0, 1.5) * _delta), 0.0, 99.0 * 60.0 + 59.0)
+		_strip.queue_redraw()
 		return
 	var r := Progress.daily_record(game.daily_day)
 	_secs = float(r.get("time", 0.0)) if r.get("done", false) and game.state == Game.State.WON else Progress.daily_time(game.daily_day, game.play_time)

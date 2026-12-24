@@ -21,6 +21,8 @@ var _press_at := Vector2.INF
 var _press_scroll := 0
 var _dragging := false
 var _swallow_tap := false
+var _wide := false               # a sideways screen: the title in one line along the top, the days in two columns
+var _left := 0.0                 # ...and room at the left for the notch
 
 
 func _ready() -> void:
@@ -29,23 +31,32 @@ func _ready() -> void:
 	theme = UiTheme.theme()
 	_top = UiTheme.insets(get_viewport()).x
 	var v := size
+	var sides := UiTheme.side_insets(get_viewport())
+	_wide = v.x > v.y
+	_left = sides.x if _wide else 0.0
 	var back := JuicyButton.new()
 	back.icon_name = "left"
 	back.size = Vector2(112, 102)
-	back.position = Vector2(36, 40 + _top)
+	back.position = Vector2(36 + _left, (30 if _wide else 40) + _top)
 	back.pressed.connect(func():
 		Sfx.play("click")
 		back_pressed.emit())
 	add_child(back)
 	var scroll := ScrollContainer.new()
-	scroll.position = Vector2(40, 400 + _top)
-	scroll.size = Vector2(v.x - 80, v.y - 400 - _top - 30 - UiTheme.insets(get_viewport()).y)
+	var list_y := (160.0 if _wide else 400.0) + _top
+	var list_w := v.x - 80.0 - ((sides.x + sides.y) if _wide else 0.0)
+	scroll.position = Vector2(40 + _left, list_y)
+	scroll.size = Vector2(list_w, v.y - list_y - (20 if _wide else 30) - UiTheme.insets(get_viewport()).y)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	add_child(scroll)
 	_scroll = scroll
-	var list := VBoxContainer.new()
+	var cols := 2 if _wide else 1
+	var row_w := (list_w - (cols - 1) * 16.0 - (18.0 if _wide else 0.0)) / cols
+	var list := GridContainer.new()
+	list.columns = cols
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", 16)
+	list.add_theme_constant_override("h_separation", 16)
+	list.add_theme_constant_override("v_separation", 16)
 	scroll.add_child(list)
 	var today := Daily.today()
 	var solved := 0
@@ -60,7 +71,7 @@ func _ready() -> void:
 		else:
 			missed += 1
 		var b := JuicyButton.new()
-		b.custom_minimum_size = Vector2(v.x - 80, ROW_H)
+		b.custom_minimum_size = Vector2(row_w, ROW_H)
 		b.pressed.connect(func():
 			if _swallow_tap:
 				_swallow_tap = false      # (that was the end of a scroll, not a tap)
@@ -181,6 +192,14 @@ func _draw_row(ci: Control, d: int) -> void:
 func _draw() -> void:
 	var cx := size.x / 2.0
 	var f := UiTheme.font()
+	if _wide:
+		# One line along the top: the name by the back button, the two small lines beside it.
+		var x := 180.0 + _left
+		draw_string(f, Vector2(x, 108.0 + _top), "Archive", HORIZONTAL_ALIGNMENT_LEFT, -1, 76, Palette.TEXT)
+		x += f.get_string_size("Archive", HORIZONTAL_ALIGNMENT_LEFT, -1, 76).x + 50.0
+		draw_string(f, Vector2(x, 72.0 + _top), _fit("Missed one? Play it. It won't count toward your streak.", 30, size.x - x - 40.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Palette.TEXT_SOFT)
+		draw_string(f, Vector2(x, 116.0 + _top), _fit(_tally, 30, size.x - x - 40.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Palette.TEXT_SOFT)
+		return
 	var lines := [["Archive", 96, Palette.TEXT, 120.0 + 96 * 0.8],
 		["Missed one? Play it. It won't count toward your streak.", 32, Palette.TEXT_SOFT, 268.0],
 		[_tally, 32, Palette.TEXT_SOFT, 318.0]]

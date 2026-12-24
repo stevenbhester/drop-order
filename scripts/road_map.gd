@@ -16,6 +16,8 @@ signal reset_pressed
 ## A side road's sign (SideRoads) or a milestone chest was tapped.
 signal side_pressed(id: String)
 signal chest_pressed(level_number: int)
+## The notice board at a hundredth job (Notes) was tapped.
+signal board_pressed(level_number: int)
 ## The van's drive to the next stop (drive()) is over (or was tapped through).
 signal drive_done
 signal intro_done
@@ -113,7 +115,7 @@ var _drive_pop := true           # the drive ends at a stop (its ticket pops)
 var depot := Vector2.ZERO
 var scenery: Array = []          # {kind, pos, s, seed, col}
 var clutter: Array = []          # the board's odds and ends: {kind, pos, rot, seed}
-## Side roads branching off at some stops: {kind ("side" or "chest"), n (the stop's level), a (the stop),
+## Side roads branching off at some stops: {kind ("side", "chest" or "board"), n (the stop's level), a (the stop),
 ## b (the end), and for side roads id and def; shake (a locked one shakes its head)}.
 var spurs: Array = []
 var _pressed_spur := -1
@@ -285,6 +287,12 @@ func _layout_spurs() -> void:
 		want.append({"kind": "side", "id": str(d.get("id", "")), "def": d, "n": int(d.get("after", 0))})
 	for n in SideRoads.CHESTS:
 		want.append({"kind": "chest", "n": int(n)})
+	# The notice board at every hundredth job (Notes), after the rest: it takes the other side of the road
+	# from whatever already forks there (a chest does).
+	var m := Notes.EVERY
+	while m <= stops.size():
+		want.append({"kind": "board", "n": m})
+		m += Notes.EVERY
 	for sp in want:
 		var i: int = sp["n"] - 1
 		if i < 0 or i >= stops.size():
@@ -297,6 +305,10 @@ func _layout_spurs() -> void:
 		var dir := signf(dx) if absf(dx) < 200.0 else -signf(dx)
 		if dir == 0.0:
 			dir = 1.0
+		if sp["kind"] == "board":
+			for other in spurs:
+				if int(other["n"]) == int(sp["n"]):
+					dir = -signf((other["b"] as Vector2).x - (other["a"] as Vector2).x)
 		var b := Vector2.INF
 		for d in [dir, -dir]:
 			# Far enough out to clear the jobs either side of the fork (their tickets are ~200 wide).
@@ -307,7 +319,7 @@ func _layout_spurs() -> void:
 				var clear := 300.0 if sp["kind"] == "chest" else 215.0
 				if j < stops.size() and absf((stops[j] as Vector2).y - a.y) < 190.0:
 					bx = maxf(bx * d, ((stops[j] as Vector2).x + d * clear) * d) * d
-			var cand := Vector2(bx, a.y - 10.0)
+			var cand := Vector2(bx, a.y - 10.0 + (60.0 if sp["kind"] == "board" else 0.0))
 			var near_sign := false
 			for sg in signs:
 				if (sg["pos"] as Vector2).distance_to(cand) < 200.0:
@@ -1045,6 +1057,8 @@ func _draw() -> void:
 		if b.y > y0 - 100.0 and b.y < y1 + 100.0:
 			if sp["kind"] == "side":
 				_draw_side_sign(sp)
+			elif sp["kind"] == "board":
+				_draw_board(sp)
 			else:
 				_draw_chest(sp)
 	if _note != "" and _t - _note_t < 2.4:
@@ -1443,7 +1457,12 @@ func _spur_at(local: Vector2) -> int:
 func _tap_spur(k: int) -> void:
 	var sp: Dictionary = spurs[k]
 	var n: int = sp["n"]
-	if sp["kind"] == "side":
+	if sp["kind"] == "board":
+		if Progress.is_complete(n):
+			Sfx.play("click")
+			board_pressed.emit(n)
+			return
+	elif sp["kind"] == "side":
 		if Progress.side_open(sp["def"]):
 			# Its own card (NextCard, detour_only): what it is, and one button in (unlocking it with a key
 			# happens there, never on a stray tap).
@@ -1805,6 +1824,36 @@ func _draw_side_sign(sp: Dictionary) -> void:
 
 ## A milestone chest's ticket: grey and padlocked ("after job N") until its level's beaten; then gold and
 ## bouncing, in a burst of light, waiting to be opened; once opened, its lid stands open and it's put by.
+## A notice board's ticket (Notes): faint and dashed until its job's done; then cork, with notes on it.
+func _draw_board(sp: Dictionary) -> void:
+	var n: int = sp["n"]
+	var done := Progress.is_complete(n)
+	var c := _o(sp["b"]) + _shake_of(sp)
+	var tilt := 0.035 + sin(_t * 1.3 + n) * (0.02 if done else 0.006)
+	var scale := 0.86
+	if done and not Progress.seen_new.has(Notes.seen_key(n)):
+		# Never looked at: it hops and shines, like a chest waiting to be opened.
+		c.y -= absf(sin(_t * 3.2)) * 10.0
+		scale = 0.9 + 0.03 * sin(_t * 4.0)
+		for k in 10:
+			var a := TAU * k / 10.0 + _t * 0.6
+			draw_colored_polygon(PackedVector2Array([c + Vector2(cos(a), sin(a)) * 70.0, c + Vector2(cos(a + 0.16), sin(a + 0.16)) * 170.0,
+				c + Vector2(cos(a - 0.16), sin(a - 0.16)) * 170.0]), Color("ffe08a", 0.35))
+	_spur_ticket(c, tilt, scale, Color("8a5a34") if done else Color("b9b2a4"), "NOTES", done)
+	# The board itself: a wooden frame, cork, three notes.
+	var frame := Rect2(-46, -12, 92, 62)
+	DrawUtil.rrect(self, frame, Color("8a5a34") if done else Color("b3aeb9"), 7)
+	DrawUtil.rrect(self, frame.grow(-6.0), Color("c99a62") if done else Color("d6d2dc"), 4)
+	var papers := [Color("fff3a6"), Color("ffd0dc"), Color("c9f2d6")]
+	for k in 3:
+		var at := Vector2(-28.0 + k * 28.0, 12.0 + (6.0 if k == 1 else 0.0))
+		var flap := sin(_t * 2.2 + k * 1.7) * 0.06 if done else 0.0
+		draw_set_transform_matrix(Transform2D(tilt, c) * Transform2D(0.0, Vector2.ONE * scale, 0.0, Vector2.ZERO) * Transform2D((k - 1) * 0.12 + flap, at))
+		draw_rect(Rect2(-11, -11, 22, 22), papers[k] if done else Color("ebe5d7"))
+		draw_circle(Vector2(0, -8), 2.6, Color("d9483b") if done else Color("a39a86"))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
 func _draw_chest(sp: Dictionary) -> void:
 	var n: int = sp["n"]
 	var done := Progress.is_complete(n)

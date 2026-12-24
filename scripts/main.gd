@@ -21,6 +21,7 @@ var _offered_at := -1.0e9
 
 
 func _ready() -> void:
+	add_to_group("main")
 	RenderingServer.set_default_clear_color(Palette.BG)
 	add_child(Backdrop.new())
 	# A sheet of background colour over everything, faded away after each screen change.
@@ -39,6 +40,7 @@ func _ready() -> void:
 		remote.main = self
 		add_child(remote)
 	Notify.refresh(Progress)
+	Friends.push_sync()
 	Rating.flush()      # any level ratings that couldn't be sent last time
 	_night = Progress.night
 	_colorblind = Progress.colorblind
@@ -102,6 +104,12 @@ func _ready() -> void:
 		show_select()
 	elif args.has("--daily-archive"):
 		show_archive()
+	elif args.has("--watch-self"):
+		# (Testing: today's own recording, played back as a friend's would be.)
+		var wd := Daily.today()
+		var wr := Progress.daily_record(wd)
+		watch_friend(wd, {"name": "You, earlier", "code": "", "world": Progress.fire_world(wd), "run": Progress.daily_run(wd),
+			"score": int(wr.get("score", 0)), "streak": int(wr.get("streak", 0))}, func(_ok): show_daily())
 	elif args.has("--daily"):
 		if direct:
 			play_daily()
@@ -118,7 +126,7 @@ func _ready() -> void:
 			var card := StudioCard.new()
 			(screen as TitleScreen).quiet = true
 			card.draining.connect(_title_audible)
-			_put(card)
+			add_child(card)          # (it fits itself to any screen, tall or wide: no column sideways)
 	for a in args:
 		if a.begins_with("--chest=") and screen is LevelSelect:
 			# Debug: open a milestone chest on the map straight away (for screenshots).
@@ -311,6 +319,10 @@ func _offer_update() -> void:
 ## What's new: the patch notes (from the title's version badge).
 func open_notes() -> PatchNotes:
 	var n := PatchNotes.new()
+	# While this build has a card of its own, the badge opens that again, with the older notes under it.
+	if not Version.BUILD_NOTES.is_empty():
+		n.build_only = true
+		n.with_history = true
 	add_child(n)
 	return n
 
@@ -334,12 +346,23 @@ func _apply_orientation() -> void:
 		add_child(_host)
 
 
-## Where a menu screen goes: in the portrait column when sideways, else straight in.
+## Where a menu screen goes: in the portrait column when sideways, else straight in. (The title has its own
+## wide layout, so it's straight in too.)
 func _put(node: Node) -> void:
-	if Progress.landscape and not (node is Game):
+	if Progress.landscape and not (node is Game or node is TitleScreen or node is DailyScreen or node is LevelSelect or node is Garage or node is DailyArchive):
 		_host.put(node)
 	else:
 		add_child(node)
+
+
+## Where a card goes that opens over whatever's showing (a checkpoint, a chest, the gas station). Sideways
+## over a screen with a wide layout of its own that's a dimmed column that moves in on the card (and takes
+## the taps beside it); otherwise wherever a menu goes.
+func _put_card(node: Node) -> void:
+	if Progress.landscape and (screen is TitleScreen or screen is DailyScreen or screen is LevelSelect or screen is Garage or screen is DailyArchive):
+		PortraitHost.cards(self, 60).add_child(node)
+	else:
+		_put(node)
 
 
 func _on_settings() -> void:
@@ -444,6 +467,7 @@ func _notification(what: int) -> void:
 		_let_go_of_touches()
 	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		_let_go_of_touches()
+		Friends.push_sync()
 
 
 ## Lets go of every finger the game thinks is down. A phone doesn't always tell a game that a touch ended
@@ -499,7 +523,7 @@ func play(i: int) -> void:
 			return
 		var cp := Checkpoint.new()
 		cp.zone = Zones.of(n)
-		_put(cp)
+		_put_card(cp)
 		cp.done.connect(_armor_chest_then.bind(n, _start.bind(i, false)))
 		return
 	_armor_chest_then(n, _start.bind(i, false))
@@ -515,10 +539,10 @@ func _armor_chest_then(n: int, then: Callable) -> void:
 	var card := ChestCard.new()
 	card.got = {"armor": true}
 	card.title = "FROM THE WHOLE TOWN"
-	_put(card)
+	_put_card(card)
 	await card.closed
 	var ac := ArmorCard.new()
-	_put(ac)
+	_put_card(ac)
 	await ac.closed
 	then.call()
 
@@ -738,6 +762,7 @@ func _start_daily(paid := false, day := -1, practice := false, resume := {}) -> 
 	g.daily_day = day
 	g.practice = practice
 	g.resume = resume
+	g.world = Progress.fire_world(day)
 	g.charged = paid
 	g.options_requested.connect(open_options.bind(g))
 	g.setup(L, 0, 1, solved[key])
@@ -747,6 +772,78 @@ func _start_daily(paid := false, day := -1, practice := false, resume := {}) -> 
 	g.work_requested.connect(show_work)
 	g.menu_requested.connect(show_daily.bind(day))
 	_swap(g)
+
+
+# ---------------------------------------------------------------- watching a friend's daily
+
+var _watch: RunWatch
+## What to do when a watch ends (its card, or back where it was opened from).
+var _watch_done := Callable()
+
+## Play a friend's day back (RunWatch). `info` is what the server sent for it (Friends.run); `done` is
+## called with true when it's played out (their card's due) or false when it was left by the back ribbon.
+func watch_friend(day: int, info: Dictionary, done: Callable) -> void:
+	_end_watch()
+	_reshow = Callable()
+	_watch_done = done
+	_watch = RunWatch.new()
+	_watch.main = self
+	_watch.day = day
+	_watch.info = info
+	_watch.finished.connect(func():
+		var cb := _watch_done
+		_watch_done = Callable()
+		if cb.is_valid():
+			cb.call(true))
+	_watch.left.connect(func():
+		var cb := _watch_done
+		_end_watch()
+		if cb.is_valid():
+			cb.call(false))
+	add_child(_watch)
+
+
+## Watch the run a friends card asked for, then come back to the daily's screen with that friend's card up
+## again (the place to say something about what was just watched).
+func watch_from_friends(day: int, info: Dictionary) -> void:
+	var code := str(info.get("code", ""))
+	watch_friend(day, info, func(played: bool):
+		if played:
+			# (A beat on the finished board first.)
+			var w := _watch
+			await get_tree().create_timer(1.6).timeout
+			if w == null or not is_instance_valid(w) or w != _watch:
+				return
+		_end_watch()
+		show_daily(day if day < Daily.today() else -1)
+		if screen is DailyScreen:
+			(screen as DailyScreen).open_friends(code))
+
+
+## The Game for the try a watch is on (RunWatch asks for one per try, as a retry makes one).
+func start_watch(w: RunWatch) -> Game:
+	var L := Daily.puzzle_for(w.day)
+	var key := "daily%d" % L.number
+	if not solved.has(key):
+		solved[key] = Solver.solve(L)
+	var g := Game.new()
+	g.daily_day = w.day
+	g.practice = true
+	g.watch = w
+	g.world = FireWorld.clean(w.info.get("world", {}))
+	g.options_requested.connect(open_options.bind(g))
+	g.setup(L, 0, 1, solved[key])
+	_swap(g)
+	return g
+
+
+func _end_watch() -> void:
+	_watch_done = Callable()
+	if _watch and is_instance_valid(_watch):
+		_watch.queue_free()
+	_watch = null
+	Progress.watching = false
+	LevelStats.muted = false
 
 
 ## The daily's screen: today's, or a past day's (from the archive: Back goes to the archive).
@@ -799,7 +896,7 @@ func _out_of_gas(then: Callable) -> void:
 		return
 	var shop := GasShop.new()
 	_modal = shop
-	_put(shop)
+	_put_card(shop)
 	shop.closed.connect(func(bought: bool):
 		_modal = null
 		if bought:
@@ -854,6 +951,8 @@ func _music_for(s: Node) -> String:
 
 
 func _swap(next: Node) -> void:
+	if _watch and not (next is Game and (next as Game).watch == _watch):
+		_end_watch()             # (any other screen: the watch is over)
 	if screen:
 		screen.process_mode = Node.PROCESS_MODE_DISABLED
 		screen.queue_free()

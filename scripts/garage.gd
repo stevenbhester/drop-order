@@ -23,6 +23,12 @@ var _press_at := Vector2.INF
 var _press_scroll := 0
 var _dragging := false
 var _swallow_tap := false
+## Sideways: the ride on its turntable is the left of the screen, the tabs and the tiles the right.
+const TILE_W := 306.0
+const TILE_GAP := 22.0
+var _wide := false
+var _cx := 540.0                 # the middle of the turntable's side (upright: the screen's)
+var _cols := 3
 
 
 func setup(lvls: Array) -> void:
@@ -35,11 +41,22 @@ func _ready() -> void:
 	theme = UiTheme.theme()
 	_top = UiTheme.insets(get_viewport()).x
 	var v := size
+	var sides := UiTheme.side_insets(get_viewport())
+	_wide = v.x > v.y
+	_cx = v.x / 2.0
+	# (Sideways the tiles get as many columns of their own size as fit in a bit under two thirds of the screen.)
+	var list_x := 40.0
+	var list_w := v.x - 80.0
+	if _wide:
+		_cols = clampi(int((v.x * 0.62 - sides.y + TILE_GAP) / (TILE_W + TILE_GAP)), 3, 6)
+		list_w = _cols * TILE_W + (_cols - 1) * TILE_GAP + 20.0
+		list_x = v.x - sides.y - 40.0 - list_w
+		_cx = (sides.x + list_x) / 2.0
 
 	var back := JuicyButton.new()
 	back.icon_name = "grid"
 	back.size = Vector2(112, 102)
-	back.position = Vector2(36, 40 + _top)
+	back.position = Vector2(36 + (sides.x if _wide else 0.0), 40 + _top)
 	back.pressed.connect(func():
 		Sfx.play("click")
 		back_pressed.emit())
@@ -47,7 +64,7 @@ func _ready() -> void:
 
 	_van = Van.new()
 	_van.size = 380.0
-	_home = Vector2(v.x / 2.0, 470 + _top)
+	_home = Vector2(_cx, (v.y * 0.5 + 10.0) if _wide else (470 + _top))
 	_van.position = _home
 	add_child(_van)
 	# Tap the ride on its turntable: it shows off its win.
@@ -71,8 +88,8 @@ func _ready() -> void:
 
 	# Tabs, by what the cosmetics change. Locked ones (nothing in them found yet) are greyed out.
 	_tabs = HBoxContainer.new()
-	_tabs.position = Vector2(40, 750 + _top)
-	_tabs.size = Vector2(v.x - 80, 100)
+	_tabs.position = Vector2(list_x, (36 if _wide else 750) + _top)
+	_tabs.size = Vector2(list_w, 100)
 	_tabs.add_theme_constant_override("separation", 14)
 	add_child(_tabs)
 	for i in Cosmetics.TABS.size():
@@ -84,8 +101,9 @@ func _ready() -> void:
 		tb.pressed.connect(_pick_tab.bind(i))
 		_tabs.add_child(tb)
 	var scroll := ScrollContainer.new()
-	scroll.position = Vector2(40, 870 + _top)
-	scroll.size = Vector2(v.x - 80, v.y - 870 - _top - 40)
+	var list_y := (156.0 if _wide else 870.0) + _top
+	scroll.position = Vector2(list_x, list_y)
+	scroll.size = Vector2(list_w, v.y - list_y - (UiTheme.insets(get_viewport()).y + 24.0 if _wide else 40.0))
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = false
 	add_child(scroll)
@@ -168,7 +186,7 @@ func _show_tab(i: int) -> void:
 			_col.add_child(_wip_bar("Toppers", "back soon: they're all yours when they are"))
 			continue
 		var grid := GridContainer.new()
-		grid.columns = 3
+		grid.columns = _cols
 		grid.add_theme_constant_override("h_separation", 22)
 		grid.add_theme_constant_override("v_separation", 22)
 		_col.add_child(grid)
@@ -283,7 +301,7 @@ func _draw() -> void:
 	var f := UiTheme.font()
 	var title := "Garage"
 	var w := f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 90).x
-	draw_string(f, Vector2((size.x - w) / 2.0, 120 + _top), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 90, Palette.TEXT)
+	draw_string(f, Vector2(_cx - w / 2.0, 120 + _top), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 90, Palette.TEXT)
 	draw_set_transform(c + Vector2(0, 20), 0.0, Vector2(1.0, 0.42))
 	draw_circle(Vector2.ZERO, 320, Color(1, 1, 1, 0.55))
 	draw_arc(Vector2.ZERO, 320, 0, TAU, 64, Color(Palette.TEXT, 0.08), 10.0, true)
@@ -294,10 +312,10 @@ func _draw() -> void:
 			found += 1
 	var line := "%s  ·  %s" % [Cosmetics.name_of(Progress.ride) if Progress.ride != "" else "The van", Cosmetics.name_of(Progress.paint)]
 	var lw := f.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x
-	draw_string(f, Vector2((size.x - lw) / 2.0, 670 + _top), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 40, Palette.TEXT)
+	draw_string(f, Vector2(_cx - lw / 2.0, (_home.y + 200.0) if _wide else (670 + _top)), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 40, Palette.TEXT)
 	var tally := "%d / %d found · presents, detours and chests" % [found, Cosmetics.ORDER.size()]
 	var tw := f.get_string_size(tally, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
-	draw_string(f, Vector2((size.x - tw) / 2.0, 720 + _top), tally, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Palette.TEXT_SOFT)
+	draw_string(f, Vector2(_cx - tw / 2.0, (_home.y + 250.0) if _wide else (720 + _top)), tally, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Palette.TEXT_SOFT)
 
 
 ## One cosmetic: a mini van wearing it (or a "?"), its name, and where it's from.

@@ -19,12 +19,19 @@ func _initialize() -> void:
 	var notes: Array = V.BUILD_NOTES
 	if notes.is_empty() and V.NOTES[0]["version"] == V.NUMBER:
 		notes = V.NOTES[0]["notes"]
+	# A headline act ({head, text}) goes out as one plain line, its **bold** marks dropped.
+	var flat: Array = []
+	for n in notes.slice(0, 3):
+		if n is Dictionary:
+			flat.append(("%s: %s" % [n.get("head", ""), n.get("text", "")]).replace("**", ""))
+		else:
+			flat.append(str(n))
 	var d := {
 		"version": V.NUMBER,
 		"name": V.NAME,
 		"build": build,
 		"ready_at": int(Time.get_unix_time_from_system()) + ready_in,
-		"notes": notes.slice(0, 3),
+		"notes": flat,
 	}
 	var f := FileAccess.open("res://release/latest.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(d, "\t") + "\n")

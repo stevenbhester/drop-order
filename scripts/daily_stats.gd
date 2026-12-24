@@ -29,7 +29,8 @@ var _closing := false
 
 
 func _ready() -> void:
-	layer = 80
+	# (Opened over another card, the opener has already put it above that one: FriendsCard's "Everyone".)
+	layer = maxi(layer, 80)
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -258,7 +259,7 @@ func _page_badges(r: Rect2, top: float) -> void:
 	var got: Array = _mine().get("badges", [])
 	var ids := []
 	for id in Daily.BADGES:
-		if id != "delivered" and id != "streak" and id != "best" and id != "above":
+		if not id in ["delivered", "streak", "best", "above", "showed", "nearly"] and (int(counts.get(id, 0)) > 0 or int(Daily.BADGES[id][2]) != 1 or got.has(id)):
 			ids.append(id)
 	ids.sort_custom(func(a, b): return int(counts.get(a, 0)) < int(counts.get(b, 0)))
 	var f := UiTheme.font()

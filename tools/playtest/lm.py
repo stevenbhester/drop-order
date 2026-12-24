@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Drives a running copy of the game for a playtest (scripts/debug_remote.gd): the real game, played by taps.
 
-  lm.py <name> start [--fresh] [--x N] [--args "..."]   open the game in its own window with its own save ("--fresh" wipes that save)
+  lm.py <name> start [--fresh] [--land] [--x N] [--args "..."]   open the game in its own window with its own save ("--fresh" wipes that save;
+                                         "--land": a sideways window, for a save with sideways mode on: --save=...,land:1)
   lm.py <name> stop
   lm.py <name> state                     what's on screen, as text (screen, cards on top, buttons, the board)
   lm.py <name> shot                      ...and a picture of it (prints the PNG's path: look at it)
@@ -49,7 +50,7 @@ def main():
             if f.startswith(("out_", "cmd", "shot_")): os.remove(os.path.join(d, f))
         x = rest[rest.index("--x") + 1] if "--x" in rest else "40"
         log = open(os.path.join(d, "game.log"), "w")
-        p = subprocess.Popen([GODOT, "--path", ROOT, "--resolution", "540x1170", "--position", "%s,40" % x, "--audio-driver", "Dummy", "--",
+        p = subprocess.Popen([GODOT, "--path", ROOT, "--resolution", "1170x540" if "--land" in rest else "540x1170", "--position", "%s,40" % x, "--audio-driver", "Dummy", "--",
                               "--remote=" + d, "--profile=pt_" + name, "--ratings-url=http://127.0.0.1:9/x", "--daily-url=http://127.0.0.1:9",
                               "--feedback-url=http://127.0.0.1:9/x"] + (rest[rest.index("--args") + 1].split() if "--args" in rest else []), stdout=log, stderr=log, start_new_session=True)
         open(pidf, "w").write(str(p.pid))

@@ -326,6 +326,77 @@ func _check_building(kind: String, p: Vector2i, roads: Array) -> void:
 			errors.append("%s at %s touches a bridge/hub/tipper/roundabout" % [kind, p])
 
 
+## The same puzzle laid on its side: a quarter turn clockwise (the top row becomes the right-hand column).
+## Sideways play uses it for boards taller than they're wide (Game._lay_flat), so the board fills a wide
+## screen; everything on it is still drawn upright. Nothing about the puzzle changes: houses, pickups and
+## lockers keep their order (the rules go by it when two stand by one road), and the rules only ever ask
+## what's next to what. `turn` says it's been done; local() and canon() go between this level's tiles and
+## the level as it's written (what's saved and sent is always as written).
+var turn := 0
+
+func turned() -> LevelData:
+	var L := LevelData.new()
+	assert(turn == 0, "a level is only ever turned once")
+	L.turn = 1
+	for k in ["number", "title", "flavor", "hint", "no_revisit", "return_depot", "armor", "fragile", "fp", "gift_item",
+			"preview", "challenge", "spice"]:
+		L.set(k, get(k))
+	L.stack = stack.duplicate()
+	L.errors = errors.duplicate()
+	L.width = height
+	L.height = width
+	var h := height
+	var at := func(p: Vector2i) -> Vector2i: return Vector2i(h - 1 - p.y, p.x)
+	var way := func(d: Vector2i) -> Vector2i: return Vector2i(-d.y, d.x)
+	L.cells.resize(L.width * L.height)
+	for y in height:
+		for x in width:
+			var q: Vector2i = at.call(Vector2i(x, y))
+			L.cells[q.y * L.width + q.x] = cells[y * width + x]
+	for e in houses:
+		var c: Dictionary = e.duplicate()
+		c["pos"] = at.call(e.pos)
+		L.houses.append(c)
+	for e in shops:
+		var c: Dictionary = e.duplicate()
+		c["pos"] = at.call(e.pos)
+		L.shops.append(c)
+	for e in lockers:
+		var c: Dictionary = e.duplicate()
+		c["pos"] = at.call(e.pos)
+		L.lockers.append(c)
+	L.start = at.call(start)
+	if has_exit():
+		L.exit = at.call(exit)
+		L.exit_way = way.call(exit_dir())
+	if gift != Vector2i(-1, -1):
+		L.gift = at.call(gift)
+	for p in oneway:
+		L.oneway[at.call(p)] = way.call(oneway[p])
+	for name in ["bridges", "gates", "hubs", "ice", "works", "flips", "limits", "rubble", "rings"]:
+		var from: Dictionary = get(name)
+		var to: Dictionary = L.get(name)
+		for p in from:
+			to[at.call(p)] = from[p]
+	L._index_neighbours()
+	return L
+
+
+## A tile of the level as it's written, on this (maybe turned) level; and back. (One quarter turn is all
+## there ever is: the as-written height is a turned level's width.)
+func local(p: Vector2i) -> Vector2i:
+	return Vector2i(width - 1 - p.y, p.x) if turn == 1 else p
+
+
+func canon(p: Vector2i) -> Vector2i:
+	return Vector2i(p.y, width - 1 - p.x) if turn == 1 else p
+
+
+## How far round the board's been turned, as an angle (for a heading that was kept as written).
+func turn_angle() -> float:
+	return turn * PI / 2.0
+
+
 func has_exit() -> bool:
 	return exit != Vector2i(-1, -1)
 

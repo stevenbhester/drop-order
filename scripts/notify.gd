@@ -16,8 +16,13 @@ extends RefCounted
 ##   with every try spent gets none.
 ## - Major updates (notify_updates) aren't scheduled here: those would come from the server, and Steven
 ##   decides which updates are worth one.
+## - A friend's result is the one thing that does come through a server (a push): "push" in the file asks the
+##   plugin to get this phone's push address from iOS, which it leaves in PUSH_FILE for Friends.push_sync to
+##   hand to the server. Asked for only while some friend is set to be heard about.
 
 const FILE := "user://lastmile_notify.json"
+## Written by the plugin: {"token": hex, "env": "dev" or "prod"}.
+const PUSH_FILE := "user://lastmile_push.json"
 ## Minutes after midnight.
 const EARLIEST := 8 * 60
 const LATEST := 21 * 60
@@ -45,9 +50,10 @@ static func last_clock(p, today: int) -> int:
 ## What to schedule, seen from day `today` at `now_min` minutes after midnight (local).
 ## Returns {"ask": bool, "items": [{id, kind, day, date, minute, title, body}]}, items in time order.
 static func plan(p, today: int, now_min: int) -> Dictionary:
+	var push: bool = Friends.wants_push()
 	if not p.notify_chosen:
-		return {"ask": false, "items": []}
-	var ask: bool = p.notify_streak or p.notify_fresh or p.notify_updates
+		return {"ask": push, "push": push, "items": []}
+	var ask: bool = p.notify_streak or p.notify_fresh or p.notify_updates or push
 	var clock := last_clock(p, today)
 	var remind := clampi(clock if clock >= 0 else DEFAULT_CLOCK, EARLIEST, LATEST)
 	var tr: Dictionary = p.daily_record(today)
@@ -68,7 +74,7 @@ static func plan(p, today: int, now_min: int) -> Dictionary:
 					items.append(_item("evening", day, evening, alive))
 		elif p.notify_fresh and (future or remind > now_min):
 			items.append(_item("remind", day, remind, 0))
-	return {"ask": ask, "items": items}
+	return {"ask": ask, "push": push, "items": items}
 
 
 static func _item(kind: String, day: int, minute: int, streak: int) -> Dictionary:
@@ -103,7 +109,7 @@ static func refresh(p) -> void:
 		var d: PackedStringArray = it["date"].split("-")
 		out.append({"id": it["id"], "year": d[0].to_int(), "month": d[1].to_int(), "day": d[2].to_int(),
 			"hour": it["minute"] / 60, "minute": it["minute"] % 60, "title": it["title"], "body": it["body"]})
-	var text := JSON.stringify({"version": 1, "ask": pl["ask"], "items": out}, "\t")
+	var text := JSON.stringify({"version": 1, "ask": pl["ask"], "push": pl.get("push", false), "items": out}, "\t")
 	# Unchanged schedules aren't rewritten, so the plugin only reschedules when something changed.
 	if FileAccess.file_exists(FILE) and FileAccess.get_file_as_string(FILE) == text:
 		return

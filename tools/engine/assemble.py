@@ -12,6 +12,8 @@ with no candidate that passes keeps its current level and is listed at the end, 
 import glob, json, os, sys
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lv
 plan = json.load(open(os.path.join(ROOT, "tools", "level_plan.json")))["slots"]
 cur = json.load(open(os.path.join(ROOT, "levels", "levels.json")))["levels"]
 dry = "--dry" in sys.argv
@@ -216,6 +218,8 @@ def passes(s, c):
     if m["nodes"] > a["nodes_max"] * 1.5: return "solver cost %d" % m["nodes"]
     if s.get("gift") and "gift" not in c: return "no spot for the present"
     if m["over"] or m["capped"]: return "too big to measure"
+    # (The generator refuses these itself; this is for candidates left in build/engine/ from before it did.)
+    if lv.gate_clashes(c["map"]): return "a gate with another colour's pickup on its tile"
     return ""
 
 def candidates():

@@ -299,6 +299,9 @@ func _fit() -> void:
 	position = Vector2.ZERO
 	size = get_viewport_rect().size
 	var w := size.x
+	if w > size.y:
+		_fit_wide()
+		return
 	# Extra height past 16:9 (phones are taller): the street grows to full size and the gaps open up.
 	var e := maxf(size.y - 1920.0, 0.0)
 	var k := clampf(e / 350.0, 0.0, 1.0)
@@ -325,6 +328,52 @@ func _fit() -> void:
 	_footer.size = Vector2(w, 0)
 	_gear.position = Vector2(w - 36 - 112, 40 + UiTheme.insets(get_viewport()).x)
 	_badge.position = Vector2(36, 40 + UiTheme.insets(get_viewport()).x)
+
+
+## Sideways (Main shows the title full width then, not in the tall menu column): the little street on the
+## left, the name and the buttons on the right, each with half the screen.
+func _fit_wide() -> void:
+	var w := size.x
+	var h := size.y
+	var sides := UiTheme.side_insets(get_viewport())
+	var top := UiTheme.insets(get_viewport()).x
+	var mid := w / 2.0
+	# Right: a column as wide as a tall phone's screen, clear of the gear in the corner.
+	var cw := 1080.0
+	var cx := minf(mid + (w - sides.y - 150.0 - mid) / 2.0, w - sides.y - 150.0 - 500.0)
+	cx = maxf(cx, mid + 500.0)
+	var title_y := maxf(28.0, (h - 1010.0) / 2.0)
+	_title.position = Vector2(cx - cw / 2.0, title_y)
+	_title.size = Vector2(cw, 0)
+	_tagline.position = Vector2(cx - cw / 2.0, title_y + 262)
+	_tagline.size = Vector2(cw, 0)
+	var play_y := title_y + 262 + 96
+	_play.position = Vector2(cx - _play.custom_minimum_size.x / 2.0, play_y)
+	_next_label.position = Vector2(cx - cw / 2.0, play_y + 196)
+	_next_label.size = Vector2(cw, 0)
+	_row.size = Vector2(300 * 3 + 44, 130)
+	_row.position = Vector2(cx - _row.size.x / 2.0, play_y + 270)
+	# (Speedrun, and the OG 100 beside it once that's there: there's no room to stack them.)
+	var by := play_y + 430
+	if _og.visible:
+		_speed.custom_minimum_size.x = 460
+		_og.custom_minimum_size.x = 460
+		_speed.size = _speed.custom_minimum_size
+		_og.size = _og.custom_minimum_size
+		_speed.position = Vector2(cx - 12.0 - _speed.size.x, by)
+		_og.position = Vector2(cx + 12.0, by)
+	else:
+		_speed.position = Vector2(cx - _speed.size.x / 2.0, by)
+	# Left: the street, as big as the half allows, with the maker's line under it.
+	var lx := sides.x + (mid - sides.x) / 2.0
+	var street := clampf(minf((h - 250.0) / GRASS.size.y, (mid - sides.x - 60.0) / GRASS.size.x), 0.6, 1.2)
+	_scene.position = Vector2(lx, h / 2.0 + 30.0)
+	_scene.scale = Vector2(street, street)
+	_footer.position = Vector2(sides.x, h - 78.0)
+	_footer.size = Vector2(mid - sides.x, 0)
+	_footer.visible = true
+	_gear.position = Vector2(w - sides.y - 36 - 112, 40 + top)
+	_badge.position = Vector2(sides.x + 36, 40 + top)
 
 
 ## The version badge: a tilted ticket stub ("v0.4" and the update's name) with a star sticker, and a bouncing

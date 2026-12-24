@@ -854,3 +854,8 @@ func _bubble(c: Vector2, text: String, s: float) -> void:
 		var lw := f.get_string_size(str(lines[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 		_root.draw_string(f, Vector2(-lw / 2.0, -bh / 2.0 + px * 0.45 + px + i * px * 1.25), str(lines[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color("d62839"))
 	_root.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Sideways (PortraitHost): what's behind this card runs right out to the column's edges, so it fades there.
+func land_bleed() -> bool:
+	return true

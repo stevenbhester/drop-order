@@ -23,6 +23,10 @@ var path_line: RouteLine
 var crash_mark: CrashMark
 ## The zone's scenery on the empty ground (ZoneDecor): under everything else on the board.
 var decor: ZoneDecor
+## The streak-fire world this board sits in (a daily's: FireWorld; {} for none). Set before setup().
+var world := {}
+var lawn: WorldLawn
+var _ground := {}
 
 var trail_line: Line2D
 var hint_line: Line2D
@@ -37,9 +41,21 @@ var _hint_tw: Tween
 func setup(level: LevelData, tile_size: float) -> void:
 	L = level
 	tile = tile_size
+	if not world.is_empty():
+		# A daily's board in its player's world: the lawn's colours lean with its mood, and some of the
+		# empty tiles get its things (WorldLawn) instead of the zone's scenery.
+		var w := FireWorld.clean(world)
+		_ground = FireScene.ground(FireWorld.mood(w), Palette.night)
+		if not (w["on"] as Array).is_empty():
+			lawn = WorldLawn.new()
+			lawn.setup(L, tile, w)
 	decor = ZoneDecor.new()
+	if lawn:
+		decor.skip = lawn.spots
 	decor.setup(L, tile)
 	add_child(decor)
+	if lawn:
+		add_child(lawn)
 	# The start is a little pit stop (and on return levels, the finish too).
 	depot = DepotGlow.new()
 	depot.tile = tile
@@ -297,12 +313,24 @@ func _pts(points: Array) -> PackedVector2Array:
 	return pv
 
 
+## A lawn colour: the world's, where this board has one; else the palette's.
+func ground(key: String) -> Color:
+	if _ground.has(key):
+		return _ground[key]
+	match key:
+		"grass_alt": return Palette.GRASS_ALT
+		"yard": return Palette.YARD
+		"tree": return Palette.TREE
+		"tree_hi": return Palette.TREE_HI
+	return Palette.GRASS
+
+
 func _draw() -> void:
 	var sz := size_px()
 	var pad := tile * 0.14
 	var outer := Rect2(-Vector2(pad, pad), sz + Vector2(pad, pad) * 2.0)
 	DrawUtil.rrect(self, Rect2(outer.position + Vector2(0, tile * 0.07), outer.size), Palette.BOARD_SHADOW, tile * 0.3)
-	DrawUtil.rrect(self, outer, Palette.GRASS, tile * 0.3)
+	DrawUtil.rrect(self, outer, ground("grass"), tile * 0.3)
 
 	for y in L.height:
 		for x in L.width:
@@ -311,12 +339,12 @@ func _draw() -> void:
 			match L.cell(p):
 				LevelData.Cell.BLOCK:
 					if (x + y) % 2 == 0:
-						DrawUtil.rrect(self, r, Palette.GRASS_ALT, tile * 0.18)
+						DrawUtil.rrect(self, r, ground("grass_alt"), tile * 0.18)
 					var hsh := ((x * 73856093) ^ (y * 19349663)) & 7
-					if hsh < 3 and not decor.owns(p):
+					if hsh < 3 and not decor.owns(p) and not (lawn and lawn.owns(p)):
 						_tree(center(p) + Vector2((hsh - 1) * tile * 0.14, -tile * 0.04), tile * (0.15 + hsh * 0.02))
 				LevelData.Cell.SHOP:
-					DrawUtil.rrect(self, r, Palette.YARD, tile * 0.18)
+					DrawUtil.rrect(self, r, ground("yard"), tile * 0.18)
 	# Drop-offs stand on a round bullseye in the colour they want, so they can't be mistaken for pickups
 	# (square lots with a dashed outline).
 	# Drop-offs stand on a round pad: pale and plain, so the building's own colour is what pops, with a thin
@@ -325,7 +353,7 @@ func _draw() -> void:
 	for h in L.houses:
 		var col: Color = Palette.pkg(h.color) if h.color != "any" else Color("8f98aa")
 		var hc := center(h.pos) + Vector2(0, tile * 0.06)
-		draw_circle(hc, tile * 0.46, Palette.GRASS.lerp(Color.WHITE, 0.74))
+		draw_circle(hc, tile * 0.46, ground("grass").lerp(Color.WHITE, 0.74))
 		if "+" in h.color:
 			# A duplex's rim: half in each colour.
 			draw_arc(hc, tile * 0.445, PI * 0.5, PI * 1.5, 24, col.darkened(0.08), tile * 0.045, true)
@@ -404,8 +432,8 @@ func _ice(p: Vector2i, m: float, rw: float) -> void:
 
 func _tree(c: Vector2, r: float) -> void:
 	draw_circle(c + Vector2(0, r * 0.35), r * 1.02, Color(0, 0, 0, 0.12))
-	draw_circle(c, r, Palette.TREE)
-	draw_circle(c + Vector2(-r * 0.3, -r * 0.3), r * 0.45, Palette.TREE_HI)
+	draw_circle(c, r, ground("tree"))
+	draw_circle(c + Vector2(-r * 0.3, -r * 0.3), r * 0.45, ground("tree_hi"))
 
 
 ## Vertical road passes over the horizontal one: shadow, raised deck, rails.

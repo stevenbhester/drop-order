@@ -33,6 +33,17 @@ const LINE_A := 0.26
 var vertical := true
 ## Which way the spout points, toward the board: upright, +1 right / -1 left; on its side, +1 down / -1 up.
 var spout := 1.0
+## Run the other way (an option: Progress.stack_flow "rtl"): the mouth at the other end. Lying along the
+## board, the next package is at the LEFT end and the rest queue to its right (packages travel right to
+## left); standing beside it, the next package is at the BOTTOM and the rest queue up above it.
+var mirrored := false:
+	set(v):
+		if v == mirrored:
+			return
+		mirrored = v
+		_view = 0
+		_place(false)
+		queue_redraw()
 ## Return levels: a finish flag behind the last package.
 var finish_flag := false
 ## Where the flag's drawn (in here), once it has been (INF: not showing). For the "End of shift" card.
@@ -45,6 +56,10 @@ var owed: Array = []:
 		if owed != v:
 			owed = v
 			queue_redraw()
+## How many colours "Awaiting pickup" can ever list on this job (Game: its pickups' colours, and a line per
+## locker), 0 when it never shows. Standing beside the board, the chute keeps room for that many lines at its
+## foot (owed_room): they used to be drawn past its end, off the screen's edge and under the buttons.
+var owed_max := 0
 ## Game: the van's delivered everything aboard and some's still owed. Once the chute's empty too, the label
 ## pops up big and red, then keeps pulsing red until something's aboard again.
 var owed_alert := false
@@ -87,7 +102,8 @@ func _ns() -> float:
 
 ## Along the chute, toward the back (away from the mouth).
 func _back() -> Vector2:
-	return Vector2(0, 1) if vertical else Vector2(-1, 0)
+	var b := Vector2(0, 1) if vertical else Vector2(-1, 0)
+	return -b if mirrored else b
 
 
 ## Across the chute, toward the board.
@@ -147,6 +163,13 @@ func _across_full() -> float:
 	return _across_item() * _ns() + ph * 0.5
 
 
+## Standing up: the room kept at the chute's foot for "Awaiting pickup" (two short lines, then a line a colour).
+func owed_room() -> float:
+	if not vertical or owed_max <= 0:
+		return 0.0
+	return ph * (0.5 + 0.46 * 2.0 + 0.1 + 0.15) + mini(owed_max, 4) * ph * 0.7
+
+
 ## `avail` is the room along the chute's length; `capacity` the most it'll ever carry; `upright` stands it
 ## up (left/right) or lays it down (top/bottom); `toward` is the spout's way (see `spout`).
 func setup(cols: Array, avail: float, capacity: int, upright := true, toward := 1.0) -> void:
@@ -179,11 +202,11 @@ func _shape(avail: float, upright: bool, toward: float) -> void:
 	var lo := MIN_H
 	ph = hi
 	pw = ph * ASPECT
-	if _length(_capacity) > avail:
+	if _length(_capacity) + owed_room() > avail:
 		for i in 16:
 			ph = (hi + lo) / 2.0
 			pw = ph * ASPECT
-			if _length(_capacity) > avail:
+			if _length(_capacity) + owed_room() > avail:
 				hi = ph
 			else:
 				lo = ph
@@ -191,7 +214,7 @@ func _shape(avail: float, upright: bool, toward: float) -> void:
 		pw = ph * ASPECT
 	box = _step()
 	_places = _capacity
-	while _places > 3 and _length(_places) > avail + 0.5:
+	while _places > 3 and _length(_places) + owed_room() > avail + 0.5:
 		_places -= 1
 
 
@@ -199,15 +222,16 @@ func _shape(avail: float, upright: bool, toward: float) -> void:
 func extent() -> Vector2:
 	var along := _length(_places)
 	var across := _across_full()
-	return Vector2(across, along + _lab()) if vertical else Vector2(along, across + _lab())
+	return Vector2(across, along + _lab() + owed_room()) if vertical else Vector2(along, across + _lab())
 
 
 ## Where the origin (the mouth's centre) sits from the chute's top-left corner.
 func origin_in() -> Vector2:
 	var e := extent()
 	if vertical:
-		return Vector2(e.x / 2.0, _lab() + _front())
-	return Vector2(e.x - _front(), (_lab() if spout > 0.0 else 0.0) + _across_full() / 2.0)
+		# (The NEXT tag's room is at the mouth's end: over it, or under it when the mouth's at the bottom.)
+		return Vector2(e.x / 2.0, e.y - owed_room() - _lab() - _front() if mirrored else _lab() + _front())
+	return Vector2(_front() if mirrored else e.x - _front(), (_lab() if spout > 0.0 else 0.0) + _across_full() / 2.0)
 
 
 ## Older names the layout uses: width, the origin from the left, and the reach above / below it.
@@ -372,7 +396,7 @@ func _leave(b: PackageBox, handoff := false) -> void:
 	if handoff:
 		b.queue_free()
 		return
-	var out := (_side() * 1.0 + (Vector2(0, -0.3) if vertical else Vector2(0.3, 0))).normalized() * ph * 1.2
+	var out := (_side() * 1.0 - _back() * 0.3).normalized() * ph * 1.2
 	var tw := b.create_tween().set_parallel()
 	tw.tween_property(b, "position", b.position + out, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_property(b, "scale", Vector2.ONE * 0.4, 0.18)
@@ -570,7 +594,10 @@ func covers(local: Vector2) -> bool:
 	var r := Rect2(-origin_in(), extent()).grow(10.0)
 	# Stretched along the board: the empty tube counts too.
 	var more := maxf(0.0, reach - _length(_places))
-	r = r.grow_individual(0, 0, 0, more) if vertical else r.grow_individual(more, 0, 0, 0)
+	if vertical:
+		r = r.grow_individual(0, more, 0, 0) if mirrored else r.grow_individual(0, 0, 0, more)
+	else:
+		r = r.grow_individual(0, 0, more, 0) if mirrored else r.grow_individual(more, 0, 0, 0)
 	return r.has_point(local)
 
 
@@ -688,7 +715,7 @@ func _draw() -> void:
 	var half_lip := (mr.size.y if vertical else mr.size.x) * 0.42
 	var hinge := lip_c - along_dir * half_lip
 	var tip := hinge + along_dir * half_lip * 2.0
-	tip = hinge + (tip - hinge).rotated(-signf(sd.x + sd.y) * (1.0 if vertical else -1.0) * _flap * 0.9)
+	tip = hinge + (tip - hinge).rotated(-signf(sd.x + sd.y) * (1.0 if vertical else -1.0) * (-1.0 if mirrored else 1.0) * _flap * 0.9)
 	if _flap > 0.01:
 		draw_line(hinge, tip, Color(gold.darkened(0.15), 0.95), lw * 2.2, true)
 		draw_circle(hinge, lw * 1.3, Color(gold, 0.95))
@@ -697,7 +724,7 @@ func _draw() -> void:
 	var nw := f.get_string_size("NEXT", HORIZONTAL_ALIGNMENT_LEFT, -1, nfs).x
 	var tag_h := ph * 0.42
 	var tag_c: Vector2
-	if vertical or spout > 0.0:
+	if (vertical and not mirrored) or (not vertical and spout > 0.0):
 		tag_c = Vector2(0, mr.position.y - lw * 1.4 - ph * 0.06 - tag_h / 2.0)
 	else:
 		tag_c = Vector2(0, mr.end.y + lw * 1.4 + ph * 0.06 + tag_h / 2.0)
@@ -767,6 +794,10 @@ func _draw_owed_strip(far: float, tube: float, lw: float, mouth: Rect2) -> void:
 		var y := (away * (tube / 2.0 + lw * 2.0 + chip.y * 0.5 + ph * 0.16)).y
 		var x := -(far + ph * 0.3)
 		var stop := mouth.position.x - ph * 0.3
+		if mirrored:
+			# (The mouth's at the left: from just past it, to the tube's far end on the right.)
+			x = mouth.end.x + ph * 0.3
+			stop = far + ph * 0.3
 		# Everything at full size, or drop the label when it won't fit.
 		var need := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + ph * 0.2
 		for e in owed:
@@ -795,13 +826,26 @@ func _draw_owed_strip(far: float, tube: float, lw: float, mouth: Rect2) -> void:
 			draw_string(f, Vector2(x, y + fs * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
 			x += tw + ph * 0.22
 		return
-	var yy := far + ph * 0.75
-	var lw2 := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs).x
-	draw_string(f, Vector2(-lw2 / 2.0, yy + lfs * 0.36), label, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs, soft)
-	for e in owed:
-		yy += chip.y + ph * 0.14
+	# Standing beside the board: a narrow column at the chute's foot (room's kept for it: owed_room), the words
+	# on two short lines, then a small parcel and its count for each colour.
+	var lf := int(ph * 0.4 * grow)
+	var cf := int(ph * 0.5)
+	var chip2 := chip * 0.9
+	var yy := far + ph * 0.44 + ph * 0.5
+	if mirrored:
+		# (The mouth's at the bottom, the hopper up by the job's name: this still goes at the foot, under the
+		# NEXT tag.)
+		yy = mouth.end.y + lw * 1.4 + ph * 0.06 + ph * 0.42 + ph * 0.45
+	for wd in ["Awaiting", "pickup:"]:
+		var ww := f.get_string_size(wd, HORIZONTAL_ALIGNMENT_LEFT, -1, lf).x
+		draw_string(f, Vector2(-ww / 2.0, yy + lf * 0.36), wd, HORIZONTAL_ALIGNMENT_LEFT, -1, lf, soft)
+		yy += ph * 0.46
+	yy += ph * 0.1
+	for k in mini(owed.size(), maxi(mini(owed_max, 4), 1)):
+		var e: Array = owed[k]
 		var txt := "×%d" % int(e[1])
-		var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var x0 := -(chip.x + ph * 0.1 + tw) / 2.0
-		DrawUtil.parcel(self, Vector2(x0 + chip.x / 2.0, yy), chip, Palette.pkg(str(e[0])), false)
-		draw_string(f, Vector2(x0 + chip.x + ph * 0.1, yy + fs * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
+		var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, cf).x
+		var x0 := -(chip2.x + ph * 0.1 + tw) / 2.0
+		DrawUtil.parcel(self, Vector2(x0 + chip2.x / 2.0, yy), chip2, Palette.pkg(str(e[0])), false)
+		draw_string(f, Vector2(x0 + chip2.x + ph * 0.1, yy + cf * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, cf, ink)
+		yy += ph * 0.7

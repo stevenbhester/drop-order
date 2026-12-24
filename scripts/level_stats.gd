@@ -25,11 +25,17 @@ static func _rec(key: String) -> Dictionary:
 
 
 ## A try at a level begins (the first, or after a restart or a trip to the map).
+## Nothing is counted while this is on (a friend's run being watched isn't this phone's play).
+static var muted := false
+
+
 static func begin(key: String) -> void:
 	add(key, "attempts")
 
 
 static func add(key: String, field: String, n: float = 1.0) -> void:
+	if muted:
+		return
 	var r := _rec(key)
 	r[field] = float(r.get(field, 0.0)) + n
 

@@ -72,6 +72,8 @@ const THEMES := {
 var L: LevelData
 var tile := 100.0
 var theme := ""
+## Empty tiles to leave alone (something else stands there: WorldLawn's). Set before setup().
+var skip := {}
 ## Empty tile -> what's on it: {"patch": [Vector3 (x, y, r) in tile units], "props": [[kind, ground point, scale]]}.
 var _spots := {}
 var _mesh: ArrayMesh
@@ -117,7 +119,7 @@ func setup(level: LevelData, tile_size: float) -> void:
 	for y in L.height:
 		for x in L.width:
 			var p := Vector2i(x, y)
-			if L.cell(p) == LevelData.Cell.BLOCK:
+			if L.cell(p) == LevelData.Cell.BLOCK and not skip.has(p):
 				empties.append(p)
 	for p in empties:
 		var rng := RandomNumberGenerator.new()

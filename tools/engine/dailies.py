@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fills levels/daily.json with the level engine: the 69 dailies, in the order they come round.
+"""Fills levels/daily.json with the level engine: the 83 dailies, in the order they come round.
 
 A daily is played with no hints and six tries, by anyone past job 10, so it earns its keep by being
 clever, not by piling on rules: each has at most ONE kind of hazard (most have none, or one-way streets),
@@ -16,6 +16,8 @@ import glob, json, os, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lv
 PATH = os.path.join(ROOT, "levels", "daily.json")
 NAMES = {"r": "red", "b": "blue", "g": "green", "y": "yellow", "p": "purple", "o": "orange"}
 
@@ -98,6 +100,25 @@ DAILIES = [
     ("Passport Control", "Two gates. Have the right colour ready.", 4, "gate", "decoy"),
     ("Stampede", "Big orders on both sides of the bridge.", 5, "xN+br", "gauntlet"),
     ("The Long Weekend", "Nothing on the road but road. Good luck.", 5, "", "gauntlet"),
+    # --- 70 to 83, added 2026-12-21: the dailies now run to 31 January 2027. The same recipe as 39 to 69 (Steven:
+    # "Your dailies lately have been great so keep it up"): mostly two kinds at once at band 4 or 5, one plain
+    # day, no pair twice running, and three pairings not used before (hub+R, 1w+br, 1w+hub). All made under
+    # the gate rule (lv.gate_clashes: no pickup of another colour on a gate's tile). 1 to 69 are left exactly
+    # as they are.
+    ("Lazy Susan", "Give it a spin, hand it round, park back at the depot.", 5, "hub+R", "sorter"),
+    ("Coat Check", "Collect at the pickups. The gates only care what's on top.", 5, "gate+pick", "restock"),
+    ("Cloverleaf", "A one-way ramp and a bridge. Merge with care.", 4, "1w+br", "twodoor"),
+    ("Second Helpings", "Big appetites, and more coming aboard on the way.", 5, "xN+pick", "knot"),
+    ("Curfew", "Past the gates and back to the depot. No dawdling.", 4, "gate+R", "longcon"),
+    ("Tumble Dry", "Each spinner swaps your top two. Some houses want a full load.", 5, "hub+xN", "sorter"),
+    ("Island Hopping", "One bridge, one pickup. Mind which comes first.", 4, "br+pick", "restock"),
+    ("Double Scoop", "Some houses want seconds. Don't let it melt.", 5, "xN", "twodoor"),
+    ("Gatehouse", "A bridge and two gates. Arrive with the right colour on top.", 5, "gate+br", "decoy"),
+    ("Window Shopping", "Pickups on the way. Whatever you grab lands on top.", 5, "pick", "restock"),
+    ("Shoelaces", "No gadgets on the road. Just knots.", 5, "", "knot"),
+    ("Stage Door", "Big orders, coloured gates. Deliveries round the back.", 5, "gate+xN", "gauntlet"),
+    ("Dizzy Spell", "Two spinners and a one-way street. Keep your bearings.", 4, "1w+hub", "decoy"),
+    ("Wide Load", "Big orders and one bridge. You cross it once each way.", 5, "xN+br", "gauntlet"),
 ]
 OLD = 38                          # the dailies before these: slot() still gives them the bands they were made with
 GIFTS = {}                        # (no presents on dailies while toppers are shelved)
@@ -212,6 +233,8 @@ def passes(s, c):
     if m["tries3"][0] > a["ehi"] * 1.3: return "a wall (%.1f drives)" % m["tries3"][0]
     if a.get("gift") and "gift" not in c: return "no spot for the present"
     if m["over"] or m["capped"]: return "too big to measure"
+    # (The generator refuses these itself; this is for candidates left in build/engine/ from before it did.)
+    if lv.gate_clashes(c["map"]): return "a gate with another colour's pickup on its tile"
     return ""
 
 

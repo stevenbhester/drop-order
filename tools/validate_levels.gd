@@ -8,6 +8,9 @@ extends SceneTree
 ## keys every earlier locked side road needs), so a key is always waiting before a lock shows up.
 ## Exits with code 1 if any level is broken or unsolvable.
 
+const GATE_RULE_DAILY := 70       # the first daily made under the gate rule (below)
+
+
 func _init() -> void:
 	var ablate := OS.get_cmdline_user_args().has("--ablate")
 	var ok := true
@@ -18,6 +21,19 @@ func _init() -> void:
 			var most := Sim.max_load(L, r["shortest"])
 			if most > LevelData.MAX_LOAD:
 				L.errors.append("the winning route carries %d packages at once; the most is %d" % [most, LevelData.MAX_LOAD])
+		# A coloured gate with another colour's pickup on its tile (the van goes through on red and loads
+		# yellow in the same move: Steven, 21 Dec 2026, "misleading when planning"). The level engine no
+		# longer builds one. The few made before the rule are shipped and stay as they are (friends on older
+		# builds must see the same board), so they're listed as a note; a daily from GATE_RULE_DAILY on fails.
+		var notes := []
+		for g in L.gates:
+			for si in L.adjacent_shops.get(g, []):
+				if LevelData.base(L.shops[si].color) != L.gates[g]:
+					var msg := "%s gate at %s has a %s pickup on its tile" % [L.gates[g], g, LevelData.base(L.shops[si].color)]
+					if L.number - Daily.NUMBER_BASE >= GATE_RULE_DAILY:
+						L.errors.append(msg)
+					else:
+						notes.append(msg + " (made before the rule: left as it is)")
 		var bad: bool = not L.errors.is_empty() or r["count"] == 0
 		ok = ok and not bad
 		var feats := []
@@ -63,6 +79,8 @@ func _init() -> void:
 			L.width, L.height, L.stack.size(), Solver.describe(L, r), ", ".join(feats)])
 		for e in L.errors:
 			print("       ! ", e)
+		for e in notes:
+			print("       ~ ", e)
 		if ablate:
 			for field in ["oneway", "bridges", "gates", "hubs"]:
 				var saved: Dictionary = L.get(field)

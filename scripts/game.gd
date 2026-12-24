@@ -195,6 +195,14 @@ var daily_day := -1
 ## undos are all free and unlimited, and nothing about the day changes (no tries, clock, score, streak or
 ## results sent). Main._start_daily sets it.
 var practice := false
+## A friend's daily being watched (RunWatch drives it): it's theirs, so nothing is counted, kept or sent
+## (practice is on too), nothing can be touched but the way out, and the world round the board is theirs.
+var watch: Node = null
+## The streak-fire world to draw round the board and on its lawn (FireWorld): this phone's on a daily, a
+## friend's when theirs is watched; {} for none.
+var world := {}
+var fire_scene: FireScene
+var _rec_len := 1              # route length the day's recording has up to (Progress.daily_rec)
 var resume := {}                     # a daily try to pick back up, as it was kept (Main.play_daily: Progress.daily_live)
 var _live_over := false              # this daily try's finished with (won, or the last one lost): nothing more's kept
 var _daily_time_banked := false      # the last try's seconds are on the day's record already (_daily_missed)
@@ -308,7 +316,30 @@ var _stranded := false               # a stop still owed a package has no road l
 var _host: PortraitHost              # sideways play: pop-ups (finish, shop, ad, share) go in a portrait column
 ## Sideways play: the width kept clear on each side of the board for the controls and the hint.
 const SIDE_PAD := 600.0
-const SIDE_DRAW := 400.0
+const SIDE_DRAW := 330.0
+## ...and the column across from the D-pad: the hint, Hint/Undo/Retry two by two, the gas.
+const SIDE_FAR := 400.0
+## Sideways: the gap kept between the board (or its chute) and the screen's top and bottom, and the biggest
+## a tile gets (a tiny board needn't be wall to wall).
+const LAND_EDGE := 20.0
+const CHUTE_TAIL := 36.0
+const LAND_TILE_MAX := 260.0
+
+## Should this job's board be laid on its side? Sideways play, a board taller than it's wide, and no road
+## off the edge (a mega route's parts join up by their exits: those stay as drawn). Decided once, as the job
+## starts: turning the phone mid-job leaves the board as it is till the next one.
+func _lay_flat() -> bool:
+	if OS.get_cmdline_user_args().has("--no-turn"):
+		return false
+	return Progress.landscape and level.turn == 0 and level.height > level.width and not level.has_exit()
+
+
+## Sideways: the widths of the left and right columns (the D-pad's is the wide one, on the hand it's for).
+func _side_cols() -> Vector2:
+	if not dpad_mode:
+		return Vector2(SIDE_DRAW, SIDE_DRAW)
+	return Vector2(SIDE_PAD, SIDE_FAR) if Progress.left_hand else Vector2(SIDE_FAR, SIDE_PAD)
+
 
 func setup(lvl: LevelData, idx: int, count: int, solved: Dictionary) -> void:
 	level = lvl
@@ -323,6 +354,14 @@ func _ready() -> void:
 	_open_keep = false
 	_open_owner = get_instance_id()
 	dpad_mode = Progress.drive_mode == "dpad" or OS.get_cmdline_user_args().has("--dpad")
+	if _lay_flat():
+		# Sideways, a board taller than it's wide is laid on its side (LevelData.turned): the same puzzle, a
+		# quarter turn round, everything on it still drawn upright. It fills far more of a wide screen.
+		var flat := level.turned()
+		solve_info = solve_info.duplicate()
+		if solve_info.get("shortest") is Array:
+			solve_info["shortest"] = (solve_info["shortest"] as Array).map(func(t: Vector2i) -> Vector2i: return flat.local(t))
+		level = flat
 	sim_state = Sim.new_state(level)
 	route = [level.start]
 	undo_left = Progress.undo_slots()
@@ -781,6 +820,8 @@ func _last_try_flash() -> void:
 
 ## The first daily: how the daily works (DailyRules), once, before anything else.
 func _daily_rules() -> void:
+	if watch != null:
+		return
 	if practice:
 		_tips.append({"text": "Practice: hints and calls are free.\nToday's result stays as it is.",
 			"target": func(): return hint_button.get_global_rect().get_center() + Vector2(0, -60),
@@ -1102,7 +1143,7 @@ func _process(delta: float) -> void:
 		var tile: Vector2i = _sym_press["tile"]
 		_sym_press = {}
 		_explain(tile)
-	if not _tips.is_empty() and (_tip == null or not is_instance_valid(_tip)) and not _busy_modal() and _alive > 1.0 and state == State.IDLE:
+	if not _tips.is_empty() and watch == null and (_tip == null or not is_instance_valid(_tip)) and not _busy_modal() and _alive > 1.0 and state == State.IDLE:
 		_show_tip(_tips.pop_front())
 	# The trail follows what's really aboard (while a route's being planned, the chute shows the future).
 	if convoy and (state != State.DRAWING or _fs > 0):
@@ -1136,7 +1177,18 @@ func _compute_insets() -> void:
 	_bottom_inset = ins.y
 
 
+## A daily in a world worth showing: a streak's fire to draw, or something put out round it.
+func _world_showing() -> bool:
+	return daily_day >= 0 and not world.is_empty() and (int(world.get("streak", 0)) > 0 or not (world.get("on", []) as Array).is_empty())
+
+
 func _build_world() -> void:
+	if _world_showing():
+		# The streak fire and its world (FireScene), behind everything: in the band over the board.
+		fire_scene = FireScene.new()
+		fire_scene.mode = "surround"
+		fire_scene.world = world
+		add_child(fire_scene)
 	# The van's load rides in a chute beside the board (or above or below it, as the options say). It's sized
 	# first (as big as fits, with room for everything the van could ever carry); the board gets what's left.
 	stack_view = StackView.new()
@@ -1157,20 +1209,33 @@ func _build_world() -> void:
 	var auto := Progress.stack_side == "auto" and not Progress.landscape
 	if auto:
 		_auto_side = "left"
+	if Progress.landscape:
+		_land_side = "right" if Progress.stack_side == "right" else "left"      # (as above: sized beside it first)
 	var shape := _chute_shape()
+	stack_view.mirrored = Progress.stack_flow == "rtl"
+	# What "Awaiting pickup" may ever list here: each pickup's colour, and a line a locker.
+	var owed_cols := {}
+	for sh in level.shops:
+		owed_cols[str(sh.color)] = true
+	stack_view.owed_max = owed_cols.size() + level.lockers.size()
 	stack_view.setup(load, shape[0], cap, shape[1], shape[2])
 	stack_view.finish_flag = level.return_depot
 	if auto:
 		_auto_side = ""
+		_chute_side()
+	if Progress.landscape:
+		_land_side = ""
 		_chute_side()
 	var tile := _fit_tile()
 	_tile = tile
 
 	board = Board.new()
 	add_child(board)
+	if _world_showing():
+		board.world = world
 	board.setup(level, tile)
 	# Replay ghost path (an option): the last try at this level, faint, under the route.
-	if Progress.ghost_path and str(last_attempt.get("key", "")) == _attempt_key() and last_attempt.get("route", []).size() >= 2:
+	if Progress.ghost_path and str(last_attempt.get("key", "")) == _attempt_key() and int(last_attempt.get("turn", 0)) == level.turn and last_attempt.get("route", []).size() >= 2:
 		replay_ghost = ReplayGhost.new()
 		replay_ghost.setup(board, last_attempt["route"])
 		board.add_child(replay_ghost)
@@ -1209,7 +1274,10 @@ func _build_world() -> void:
 ## Sideways: the board in the middle; the controls in the side column for the hand they're for (the D-pad
 ## low in that corner, DRIVE over it), Hint/Undo/Retry and the hint text in the other column, options low
 ## on that side. Drawing: the hint on the left, Hint/Undo/Retry stacked on the right, options bottom left.
-func _layout_sideways(vp: Vector2, top: float, bsz: Vector2) -> void:
+func _layout_sideways(vp: Vector2, group: Rect2) -> void:
+	# (The hint starts under the way out's ribbon, with room for its second row: the jump jets, or the
+	# present that brings them, turn up there after the layout's done.)
+	var top := exit_ribbon.position.y + ExitRibbon.ROW_H * 2.0 + 22.0
 	var sides := UiTheme.side_insets(get_viewport())
 	bar.offset_left = 36 + sides.x
 	bar.offset_right = -36 - sides.y
@@ -1219,7 +1287,7 @@ func _layout_sideways(vp: Vector2, top: float, bsz: Vector2) -> void:
 	var buttons := _bar_buttons()
 	actions.vertical = false
 	var text_x := left_x
-	var text_w := board.position.x - left_x - 36.0
+	var text_w := group.position.x - left_x - 30.0
 	var text_bottom := bottom
 	if dpad_mode:
 		var lefty: bool = Progress.left_hand
@@ -1230,13 +1298,18 @@ func _layout_sideways(vp: Vector2, top: float, bsz: Vector2) -> void:
 		drive_button.size = Vector2(pad.x, 128)
 		drive_button.position = Vector2(dpad.position.x, dpad.position.y - 128 - 18)
 		# The other column: hint text from the top, Hint/Undo/Retry, then options at the bottom.
-		var far_l := board.position.x + bsz.x + 36.0 if lefty else left_x
-		var far_w := (right_x - far_l) if lefty else (board.position.x - 36.0 - left_x)
+		var far_l := group.end.x + 36.0 if lefty else left_x
+		var far_w := (right_x - far_l) if lefty else (group.position.x - 36.0 - left_x)
+		# (In one row while there's the width for it; else two by two, as upright.)
+		var across := buttons.size() if (far_w - 14.0 * (buttons.size() - 1)) / buttons.size() >= 150.0 else 2
+		var rows := ceili(buttons.size() / float(across))
 		for b in buttons:
-			b.custom_minimum_size = Vector2(minf((far_w - 14.0 * (buttons.size() - 1)) / buttons.size(), 200.0), 108)
-			b.font_px = 34 if buttons.size() <= 3 else 28
-		actions.size = Vector2(far_w, 108)
-		actions.position = Vector2(far_l, bottom - 112 - 24 - 108)
+			b.custom_minimum_size = Vector2(minf(floorf((far_w - 14.0 * (across - 1)) / across), 200.0), 108)
+			b.font_px = 34 if buttons.size() <= 3 or rows > 1 else 28
+		# (Its height by the sum, not read back: a flow that was narrower a moment ago still claims more rows.)
+		var ah := 108.0 * rows + 14.0 * (rows - 1)
+		actions.size = Vector2(far_w, ah)
+		actions.position = Vector2(far_l, bottom - 112 - 24 - ah)
 		_place_gas_in(Rect2(far_l, bottom - 112, far_w, 112), lefty)
 		text_x = far_l
 		text_w = far_w
@@ -1255,9 +1328,23 @@ func _layout_sideways(vp: Vector2, top: float, bsz: Vector2) -> void:
 		_set_gas_width(col_w)
 		gas_chip.position = Vector2(right_x - col_w, actions.position.y - 14.0 - GasChip.H)
 		text_bottom = bottom
-	var px := 34
+	# The words as big as the column lets them be (a small board leaves a wide one).
+	var px := 34 if text_w < 400.0 else (40 if text_w < 560.0 else 46)
 	var line := UiTheme.font().get_height(px) + 3.0
 	var room := maxf(text_bottom - top, line)
+	if fire_scene:
+		# A daily's streak world: at the foot of that column, under the hint (upright it's the band over the
+		# board; sideways there's nothing over the board, and this corner's empty).
+		var band_h := minf(minf(room - line * 3.0 - 24.0, text_w * 0.85), 420.0)
+		fire_scene.visible = band_h >= 150.0 and text_w >= 240.0
+		if fire_scene.visible:
+			var band := Rect2(text_x, text_bottom - band_h, text_w, band_h)
+			room -= band_h + 16.0
+			var area := Rect2(0, band.position.y - band_h * 0.6, text_x + text_w + 20.0, band_h * 1.6)
+			if fire_scene.area != area or fire_scene.bands.is_empty() or fire_scene.bands[0] != band:
+				fire_scene.area = area
+				fire_scene.bands = [band]
+				fire_scene.refresh()
 	hint_label.add_theme_font_size_override("font_size", px)
 	hint_label.position = Vector2(text_x, top)
 	hint_label.size = Vector2(maxf(text_w, 200.0), room)
@@ -1265,15 +1352,37 @@ func _layout_sideways(vp: Vector2, top: float, bsz: Vector2) -> void:
 	hint_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
 
-## Where the chute goes: the option upright; always along the top sideways.
+## Where the chute goes: the option upright. Sideways it stands beside the board (on the right if that's
+## the option, else the left) or lies along its top, whichever leaves the board the bigger tile.
 func _chute_side() -> String:
 	if Progress.landscape:
-		return "top"
+		if _land_side == "":
+			_land_side = _pick_land_side()
+		return _land_side
 	if Progress.stack_side != "auto":
 		return Progress.stack_side
 	if _auto_side == "":
 		_auto_side = _pick_auto_side()
 	return _auto_side
+
+
+var _land_side := ""
+var _bar_mid: VBoxContainer
+var _bar_slack: Control
+
+func _pick_land_side() -> String:
+	var beside := "right" if Progress.stack_side == "right" else "left"
+	var tiles := {}
+	for side in [beside, "top"]:
+		_land_side = side
+		var sh := _chute_shape()
+		stack_view.reshape(sh[0], sh[1], sh[2])
+		tiles[side] = _fit_tile()
+	var pick: String = beside if tiles[beside] >= tiles["top"] * 0.98 else "top"
+	_land_side = pick
+	var shape := _chute_shape()
+	stack_view.reshape(shape[0], shape[1], shape[2])
+	return pick
 
 
 ## Auto (the default): beside the board on the left, unless along the top gives the board clearly more
@@ -1292,6 +1401,15 @@ func _pick_auto_side() -> String:
 	return pick
 
 
+## Where the chute's mouth goes across the screen when it lies along the board (`left`..`right`: the board
+## as drawn): flush with the board's right end, or its left when the chute runs the other way.
+func _chute_x(left: float, right: float, ce: Vector2, co: Vector2, vp: Vector2) -> float:
+	var front := ce.x - co.x
+	if stack_view.mirrored:
+		return clampf(left + co.x, 20.0 + co.x, vp.x - 20.0 - front)
+	return clampf(right - front, 20.0 + co.x, vp.x - 20.0 - front)
+
+
 func _chute_upright() -> bool:
 	return _chute_side() in ["left", "right"]
 
@@ -1302,6 +1420,9 @@ func _chute_shape() -> Array:
 	match _chute_side():
 		"left", "right":
 			var room := vp.y - _header_bottom() - _controls_h() - _bottom_inset - 50.0
+			if Progress.landscape:
+				# (The screen's whole height, less the flare at the tube's far end, which its length doesn't count.)
+				room = vp.y - _top_inset - _bottom_inset - 2.0 * LAND_EDGE - CHUTE_TAIL
 			return [room, true, 1.0 if _chute_side() == "left" else -1.0]
 		"bottom":
 			return [vp.x - 80.0, false, -1.0]
@@ -1322,11 +1443,16 @@ func _fit_tile() -> float:
 	var vp := get_viewport_rect().size
 	var ex := _exit_side().abs() * EXIT_ROOM
 	if Progress.landscape:
-		# Sideways: the board fills the middle, between the two side columns, below the truck.
+		# Sideways: the board has the screen's whole height, between the two side columns. The chute stands
+		# beside it (and takes that much width) or lies along its top (and takes that much height).
 		var sides := UiTheme.side_insets(get_viewport())
-		var avail_w := vp.x - 2.0 * (SIDE_PAD if dpad_mode else SIDE_DRAW) - sides.x - sides.y
-		var avail_hl := vp.y - _board_top() - _bottom_inset - 36.0
-		return minf(minf(avail_w / (level.width + ex.x), avail_hl / (level.height + ex.y)), 230.0)
+		var avail_w := vp.x - _side_cols().x - _side_cols().y - sides.x - sides.y
+		var avail_hl := vp.y - _top_inset - _bottom_inset - 2.0 * LAND_EDGE
+		if _chute_upright():
+			avail_w -= stack_view.extent().x + CHUTE_GAP
+		else:
+			avail_hl -= _tray_h()
+		return minf(minf(avail_w / (level.width + 0.3 + ex.x), avail_hl / (level.height + 0.35 + ex.y)), LAND_TILE_MAX)
 	# Upright, from the top: the bar, a little room for the level's name and hint, the board (with the chute
 	# beside, above or below it), the controls. The board is as big as the width allows (its rim included),
 	# or the height, whichever's less.
@@ -1417,9 +1543,19 @@ func _build_ui() -> void:
 	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mid.add_theme_constant_override("separation", -4)
 	bar.add_child(mid)
+	_bar_mid = mid
+	# (Sideways the name keeps to the left column, so nothing stands over the board: _layout. This takes
+	# up the slack, and keeps the options button in its corner.)
+	_bar_slack = Control.new()
+	_bar_slack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bar_slack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bar_slack.visible = false
+	bar.add_child(_bar_slack)
 	level_label = Label.new()
 	level_label.text = "Job %d" % level.number if daily_day < 0 else "Daily #%d" % Daily.number(daily_day)
-	if practice:
+	if watch != null:
+		level_label.text += " · replay"
+	elif practice:
 		level_label.text += " · practice"
 	if og:
 		level_label.text = "OG %d" % level.number
@@ -1487,7 +1623,7 @@ func _build_ui() -> void:
 	debug_label.position = Vector2(44, 160 + _top_inset)
 	root.add_child(debug_label)
 	momentum_ctl.position = Vector2(get_viewport_rect().size.x - 36 - 252, 150 + _top_inset)
-	if daily_day >= 0 and not practice:
+	if daily_day >= 0 and (not practice or watch != null):
 		# The daily's clock: an odometer in the corner, under Options (placed in _layout).
 		odometer = Odometer.new()
 		odometer.game = self
@@ -1686,6 +1822,7 @@ func _layout() -> void:
 		odometer.position = Vector2(vp.x - 36.0 - odometer.size.x - (UiTheme.side_insets(get_viewport()).y if Progress.landscape else 0.0), 150 + _top_inset)
 	_auto_side = ""
 	var shape := _chute_shape()
+	stack_view.mirrored = Progress.stack_flow == "rtl"
 	stack_view.reshape(shape[0], shape[1], shape[2])
 	# The board was built at one tile size; scale it to whatever fits the current layout.
 	var k := _fit_tile() / _tile
@@ -1693,19 +1830,66 @@ func _layout() -> void:
 	var bsz := board.size_px() * k
 	var ce := stack_view.extent()
 	var co := stack_view.origin_in()
+	_bar_slack.visible = Progress.landscape
+	_bar_mid.size_flags_horizontal = Control.SIZE_FILL if Progress.landscape else Control.SIZE_EXPAND_FILL
+	level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if Progress.landscape else HORIZONTAL_ALIGNMENT_CENTER
+	level_label.add_theme_font_size_override("font_size", 42 if Progress.landscape else 52)
+	level_label.clip_text = Progress.landscape
+	level_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if Progress.landscape else TextServer.OVERRUN_NO_TRIMMING
+	if not Progress.landscape:
+		_bar_mid.custom_minimum_size.x = 0.0
 	if Progress.landscape:
-		# Sideways: the truck right under the top bar, the board under it, the controls beside.
+		# Sideways: the board has the screen's whole height, in the middle; its chute stands beside it or lies
+		# along its top (_pick_land_side); the job's name and hint in the left column, the controls beside.
+		_land_side = ""
+		shape = _chute_shape()
+		stack_view.reshape(shape[0], shape[1], shape[2])
+		k = _fit_tile() / _tile
+		board.scale = Vector2(k, k)
+		bsz = board.size_px() * k
+		ce = stack_view.extent()
+		co = stack_view.origin_in()
 		title_label.visible = false
-		var top := _board_top()
-		var exs := _exit_side() * board.tile * k * EXIT_ROOM
-		if exs.y < 0.0:
-			top -= exs.y
-		board.position = Vector2(round((vp.x - bsz.x - exs.x) / 2.0), top)
-		var front := ce.x - co.x
-		var right := board.position.x + bsz.x + board.tile * k * 0.15
-		stack_view.position = Vector2(clampf(right - front, 20.0 + co.x, vp.x - 20.0 - front), TOP_BAR + _top_inset - 14.0 + co.y)
-		stack_view.reach = bsz.x + board.tile * k * 0.3
-		_layout_sideways(vp, top, bsz)
+		var sides := UiTheme.side_insets(get_viewport())
+		var cols := _side_cols()
+		var tk := board.tile * k
+		var exs := _exit_side() * tk * EXIT_ROOM
+		var bw := bsz.x + tk * 0.3 + absf(exs.x)
+		var bh := bsz.y + tk * 0.35 + absf(exs.y)
+		var area := Rect2(sides.x + cols.x, _top_inset + LAND_EDGE, vp.x - sides.x - sides.y - cols.x - cols.y, vp.y - _top_inset - _bottom_inset - 2.0 * LAND_EDGE)
+		var side := _chute_side()
+		var group := Rect2()          # the chute and the board together, as drawn
+		if _chute_upright():
+			# Side by side, centred together: NEXT level with the board's top, the queue down its height.
+			var gw := ce.x + CHUTE_GAP + bw
+			var gx: float = round(area.position.x + (area.size.x - gw) / 2.0)
+			var chute_l := gx if side == "left" else gx + bw + CHUTE_GAP
+			var board_l := gx + ce.x + CHUTE_GAP if side == "left" else gx
+			if exs.x < 0.0:
+				board_l -= exs.x
+			var board_y: float = round(area.position.y + (area.size.y - bh) / 2.0 + tk * 0.14 - minf(exs.y, 0.0))
+			board.position = Vector2(board_l + tk * 0.15, board_y)
+			var floor_y := board_y + bsz.y + tk * 0.21
+			var ctop := clampf(board_y - tk * 0.14, area.position.y, maxf(area.position.y, area.end.y - CHUTE_TAIL - ce.y))
+			var cfoot := minf(floor_y, area.end.y - CHUTE_TAIL)
+			stack_view.position = Vector2(chute_l + co.x, ctop + co.y)
+			stack_view.reach = cfoot - ctop - stack_view._lab() - stack_view.owed_room()
+			if stack_view.mirrored:
+				stack_view.position.y = maxf(cfoot, ctop + ce.y) - (ce.y - co.y)
+			group = Rect2(gx, area.position.y, gw, area.size.y)
+		else:
+			# The chute along the board's top, its mouth at the board's right end, as long as the board.
+			var gh := _tray_h() + bh
+			var gy: float = round(area.position.y + (area.size.y - gh) / 2.0)
+			var board_y: float = round(gy + _tray_h() + tk * 0.14 - minf(exs.y, 0.0))
+			board.position = Vector2(round(area.position.x + (area.size.x - bsz.x - exs.x) / 2.0), board_y)
+			var right := board.position.x + bsz.x + tk * 0.15
+			stack_view.reach = bsz.x + tk * 0.3
+			stack_view.position = Vector2(_chute_x(right - stack_view.reach, right, ce, co, vp), gy + co.y)
+			group = Rect2(minf(board.position.x - tk * 0.15, stack_view.position.x - co.x), area.position.y, 0, area.size.y)
+			group.end.x = maxf(right + maxf(exs.x, 0.0), stack_view.position.x - co.x + ce.x)
+		_bar_mid.custom_minimum_size.x = maxf(group.position.x - (36.0 + sides.x) - 112.0 - 12.0 - 30.0, 120.0)
+		_layout_sideways(vp, group)
 		_place_peek()
 		return
 	title_label.visible = title_label.text != ""
@@ -1791,16 +1975,18 @@ func _layout() -> void:
 		board.position = Vector2(board_l + tk * 0.15, board_y)
 		var top := minf(board_top, chute_bottom - ce.y)
 		stack_view.position = Vector2(chute_l + co.x, top + co.y)
-		stack_view.reach = floor_y - top - lab
+		stack_view.reach = floor_y - top - lab - stack_view.owed_room()
+		if stack_view.mirrored:
+			# (Run the other way: its mouth and NEXT at the foot of the board, the queue up above them.)
+			stack_view.position.y = maxf(floor_y, top + ce.y) - (ce.y - co.y)
 		text_l = chute_l + ce.x + CHUTE_GAP - 20.0 if side == "left" else 20.0
 		text_w = vp.x - 20.0 - text_l if side == "left" else chute_l - CHUTE_GAP + 20.0 - text_l
 	else:
 		# Lying along the board's top or bottom, its mouth at the board's right end, as long as the board.
 		board.position = Vector2(round((vp.x - bsz.x - exs.x) / 2.0), board_y)
 		var right := board.position.x + bsz.x + tk * 0.15
-		var front := ce.x - co.x
-		stack_view.position.x = clampf(right - front, 20.0 + co.x, vp.x - 20.0 - front)
 		stack_view.reach = bw
+		stack_view.position.x = _chute_x(right - bw, right, ce, co, vp)
 		if side == "top":
 			stack_view.position.y = board_top - 14.0 - ce.y + co.y
 	var text_top := _header_bottom() + 12.0
@@ -1808,6 +1994,19 @@ func _layout() -> void:
 	if side == "top":
 		text_bottom = stack_view.position.y - co.y - 14.0
 	var room := maxf(text_bottom - text_top, 60.0)
+	if fire_scene:
+		# The world's band: the lower part of the space over the board, the job's name and hint above it.
+		var band_h := minf(room - 206.0, 420.0)
+		fire_scene.visible = band_h >= 150.0
+		if fire_scene.visible:
+			room -= band_h
+			var band := Rect2(text_l, text_top + room, text_w, band_h)
+			room -= 16.0          # (a breath between the words and the scene's sky)
+			var area := Rect2(0, 0, vp.x, band.end.y)
+			if fire_scene.area != area or fire_scene.bands.is_empty() or fire_scene.bands[0] != band:
+				fire_scene.area = area
+				fire_scene.bands = [band]
+				fire_scene.refresh()
 	var px := 38
 	var line := UiTheme.font().get_height(px) + 3.0
 	var tpx := 58 if room > 260.0 else 46
@@ -1887,7 +2086,7 @@ func _input(event: InputEvent) -> void:
 		_win_go = Callable()
 		go.call()
 		return
-	if state != State.DRAWING or dpad_mode or _busy_modal():
+	if state != State.DRAWING or dpad_mode or _busy_modal() or watch != null:
 		return
 	if event is InputEventMouseMotion:
 		if Progress.auto and not (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
@@ -1896,7 +2095,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _busy_modal():
+	if _busy_modal() or watch != null:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
@@ -2580,12 +2779,14 @@ func drive_tiles(tiles: Array) -> void:
 
 ## A pop-up over the game: straight on top when upright; sideways, in a portrait column over a dim sheet.
 func _overlay(node: Node) -> void:
-	if not Progress.landscape:
+	# (The friends card and tending lay themselves out for a wide screen: no column for them.)
+	if not Progress.landscape or node is FriendsCard or node is FireTend:
 		add_child(node)
 		return
 	if _host == null or not is_instance_valid(_host):
 		_host = PortraitHost.new()
 		_host.dim = true
+		_host.zoom = true           # (moves in on the card: upright size where it fits)
 		_host.auto_hide = true
 		_host.layer = 60
 		add_child(_host)
@@ -3111,6 +3312,7 @@ func use_locker() -> bool:
 	# (How things stood once it was used too: headlights' Undo backs up to this stop as it was left.)
 	history.back()["after"] = Sim.copy_state(sim_state)
 	history.back()["after_deliv"] = deliveries.size() + res["events"].filter(func(ev): return ev["type"] == "deliver").size()
+	_rec("l")
 	_show_events(res, tile)
 	_daily_keep()
 	LevelStats.add(_attempt_key(), "locker_uses")
@@ -3335,9 +3537,24 @@ func _fly_to_van(t: float, pkg: Node2D, from: Vector2, arc: float) -> void:
 	_fly(t, pkg, from, van.position, arc)
 
 
+## One more thing for the day's recording (friends watch it: RunWatch). Stamped with the day's clock.
+func _rec(kind: String, rest: Array = []) -> void:
+	if daily_day < 0 or practice or _live_over:
+		return
+	Progress.daily_rec(daily_day, [kind, snappedf(Progress.daily_time(daily_day, play_time), 0.1)] + rest)
+
+
 func _drive_done() -> void:
 	van.stop_bounce()
 	route = _full()
+	if route.size() > _rec_len:
+		var went := []
+		for i in range(_rec_len, route.size()):
+			var at := level.canon(route[i])       # (as written: whoever watches may hold their phone the other way)
+			went.append(at.x)
+			went.append(at.y)
+		_rec("d", went)
+	_rec_len = route.size()
 	seg = []
 	seg_states = []
 	board.show_path([])
@@ -4489,6 +4706,8 @@ func undo() -> void:
 		undo_used = not lights
 	LevelStats.add(_attempt_key(), "undos")
 	undo_count += 1
+	if daily_day >= 0 and not practice:
+		Progress.daily_undid(daily_day)
 	_ev_gen += 1                 # (animations still to come from before this are dropped)
 	for f in _landing:            # (and parcels still flying in won't land in the chute)
 		if is_instance_valid(f["pkg"]):
@@ -4528,6 +4747,8 @@ func undo() -> void:
 	# here mustn't write into it (that kept later deliveries in the houses after the next undo).
 	sim_state = Sim.copy_state(snap["state"])
 	route.resize(snap["len"])
+	_rec_len = route.size()
+	_rec("u", [route.size(), Sim.copy_state(sim_state), deliveries.size()])
 	if lights:
 		# An undo isn't one whole drag here, so the "was it still winnable" record (one per drag) is
 		# worked out afresh.
@@ -5118,7 +5339,7 @@ func _retry() -> void:
 		Progress.daily_attempt(daily_day)
 	# What this try did, for the Replay ghost path option (a try that never drove keeps the one before).
 	if state != State.WON and route.size() >= 2:
-		last_attempt = {"key": _attempt_key(), "route": route.duplicate()}
+		last_attempt = {"key": _attempt_key(), "route": route.duplicate(), "turn": level.turn}
 	if state != State.WON:
 		LevelStats.add(_attempt_key(), "restarts")
 		LevelStats.add(_attempt_key(), "seconds_active", play_time)
@@ -5154,6 +5375,15 @@ func _leave() -> void:
 # ---------------------------------------------------------------- results
 
 func _win() -> void:
+	if watch != null:
+		# A friend's win, watched: the van's little dance, and RunWatch brings up their card. Nothing's won here.
+		state = State.WON
+		timing = false
+		Sfx.play("win", 1.0, -3.0)
+		van.celebrate()
+		var vp := get_viewport_rect().size
+		confetti.burst(Vector2(vp.x * 0.5, vp.y * 0.35), -PI / 2.0, PI, 70)
+		return
 	state = State.WON
 	timing = false
 	_clear_hint()
@@ -5203,6 +5433,7 @@ func _win() -> void:
 		Progress.daily_done(daily_day, Progress.daily_time(daily_day, play_time), deliveries, {"tiles": route.size() - 1, "undos": undo_count,
 			"shortest": maxi(shortest.size() - 1, 0)})
 		DailyResults.send(daily_day)
+		Friends.publish(daily_day)
 		if first:
 			pay = Progress.FIRST_PAY if Progress.COINS else 0      # (Dollaroos are off: nothing to pay)
 			gas_back = true
@@ -5607,6 +5838,8 @@ func _rate_then_finish(fresh: int, pay: int, gas_back: bool, new_item: String, m
 
 
 func _show_finish(fresh: int, pay: int, gas_back: bool, new_item: String, missed: bool, crushed := false, found_key := false) -> void:
+	if watch != null:
+		return                   # (a friend's run: RunWatch takes it from here)
 	if practice:
 		# The practice run's done: a word, then back to the daily's screen.
 		_say("Solved! That's the way through.\nToday's result stays as it was.", Palette.GOOD.darkened(0.1))
@@ -5671,15 +5904,16 @@ func _show_finish(fresh: int, pay: int, gas_back: bool, new_item: String, missed
 		# A rush still on the clock: the win card says so (it's waiting for the next job).
 		finish.rush_line = "%s: %s left. Keep going!" % [Progress.RUSH_NAME[what], Progress.clock(Progress.rush_left(what))]
 	# Sideways the finish lives in its own portrait column, so rewards can't fly across to the wallet.
-	finish.coin_chip = null if Progress.landscape else coin_chip
-	finish.gas_chip = null if Progress.landscape else gas_chip
+	finish.coin_chip = coin_chip
+	finish.gas_chip = gas_chip
 	finish.next_pressed.connect(_next)
 	finish.replay_pressed.connect(_retry)
 	finish.share_pressed.connect(_share)
+	# (Sideways too it's straight on the screen: it has its own wide layout. Only the cards it opens over
+	# itself, a present, a party, go in the tall column.)
 	if Progress.landscape:
-		_overlay(finish)
-	else:
-		_ui_root.add_child(finish)
+		finish.over = _overlay
+	_ui_root.add_child(finish)
 	# The wallet and gauge stay on top, so the rewards can be seen landing.
 	bar.move_to_front()
 
@@ -5725,9 +5959,16 @@ func _daily_snapshot() -> Dictionary:
 			e["after"] = Sim.copy_state(h["after"])
 			e["after_deliv"] = int(h.get("after_deliv", 0))
 		hist.append(e)
-	return {"v": 1, "level": level.number, "route": route.map(func(t: Vector2i) -> Array: return [t.x, t.y]),
+	# (Tiles and headings are kept as written, so a try left sideways comes back right upright, and the
+	# other way round: LevelData.canon.)
+	var ta := level.turn_angle()
+	for e in hist:
+		e["rot"] = float(e["rot"]) - ta
+	return {"v": 1, "level": level.number, "route": route.map(func(t: Vector2i) -> Array:
+			var c := level.canon(t)
+			return [c.x, c.y]),
 		"state": Sim.copy_state(sim_state), "history": hist, "deliveries": deliveries.duplicate(),
-		"rot": van.target_rotation, "secs": play_time, "undo_left": undo_left, "undo_count": undo_count, "undo_used": undo_used}
+		"rot": van.target_rotation - ta, "secs": play_time, "undo_left": undo_left, "undo_count": undo_count, "undo_used": undo_used}
 
 
 ## A kept state (it's been through the save file, so its numbers are floats and nothing's taken on trust):
@@ -5752,7 +5993,7 @@ func _daily_restore(d: Dictionary) -> bool:
 	for t in d["route"]:
 		if not (t is Array) or t.size() != 2:
 			return false
-		road.append(Vector2i(int(t[0]), int(t[1])))
+		road.append(level.local(Vector2i(int(t[0]), int(t[1]))))
 	var st := _state_in(d.get("state"))
 	if road.is_empty() or road[0] != level.start or st.is_empty():
 		return false
@@ -5761,7 +6002,7 @@ func _daily_restore(d: Dictionary) -> bool:
 		var hs := _state_in(h.get("state")) if h is Dictionary else {}
 		if hs.is_empty() or int(h.get("len", 0)) < 1 or int(h["len"]) > road.size():
 			return false
-		var e := {"len": int(h["len"]), "state": hs, "rot": float(h.get("rot", 0.0)), "deliv": int(h.get("deliv", 0))}
+		var e := {"len": int(h["len"]), "state": hs, "rot": float(h.get("rot", 0.0)) + level.turn_angle(), "deliv": int(h.get("deliv", 0))}
 		if bool(h.get("locker", false)):
 			e["locker"] = true
 		var after := _state_in(h.get("after"))
@@ -5772,6 +6013,7 @@ func _daily_restore(d: Dictionary) -> bool:
 	route = road
 	sim_state = st
 	history = hist
+	_rec_len = route.size()
 	deliveries = (d.get("deliveries", []) as Array).map(func(c) -> String: return str(c)) if d.get("deliveries") is Array else []
 	play_time = maxf(float(d.get("secs", 0.0)), 0.0)
 	undo_left = clampi(int(d.get("undo_left", undo_left)), 0, Progress.undo_slots())
@@ -5791,7 +6033,7 @@ func _daily_restore(d: Dictionary) -> bool:
 	van.set_top(stack_view.top_color())
 	_sync_lockers()
 	van.position = board.center(route.back())
-	van.target_rotation = float(d.get("rot", van.target_rotation))
+	van.target_rotation = float(d["rot"]) + level.turn_angle() if d.has("rot") else van.target_rotation
 	van.rotation = van.target_rotation
 	board.show_trail(route)
 	board.wreck.loud = false
@@ -5802,10 +6044,41 @@ func _daily_restore(d: Dictionary) -> bool:
 	_stranded = _cut_off()
 	_update_undo()
 	_refresh_tags()
-	if route.size() > 1:
+	if route.size() > 1 and watch == null:
 		_say("Back where you left it.\nSame try, same clock.", Palette.GOOD.darkened(0.2))
 		if not Sim.has_move(level, route, sim_state) and not _locker_move_left():
 			_fail()          # (it was left stuck: Undo or Retry, as before)
+	return true
+
+
+## Watching a friend's run: they undid. The board goes back to how it stood after it (their recording
+## says: route length, what was aboard and delivered), without the fly-backs: a blink, and on.
+func watch_undo(len: int, st, deliv: int) -> bool:
+	if watch == null or len < 1 or len > route.size():
+		return false
+	# (As a kept try is: tiles and heading as written. _daily_restore brings them onto this board.)
+	var d := {"level": level.number, "route": route.slice(0, len).map(func(t: Vector2i) -> Array:
+			var c := level.canon(t)
+			return [c.x, c.y]),
+		"state": st, "history": [], "deliveries": deliveries.slice(0, clampi(deliv, 0, deliveries.size())),
+		"rot": (Vector2(route[len - 1] - route[len - 2]).angle() if len >= 2 else van.target_rotation) - level.turn_angle(), "secs": play_time}
+	_ev_gen += 1
+	for f in _landing:
+		if is_instance_valid(f["pkg"]):
+			(f["pkg"] as Node).queue_free()
+	_landing.clear()
+	seg = []
+	seg_states = []
+	board.show_path([])
+	if not _daily_restore(d):
+		return false
+	state = State.IDLE
+	_stranded = false
+	retry_button.breathe(false)
+	hint_label.add_theme_color_override("font_color", Palette.TEXT)
+	hint_label.text = _base_hint
+	Sfx.play("rewind")
+	fx.ring(van.position, Palette.ACCENT, board.tile * 0.8)
 	return true
 
 
@@ -5821,9 +6094,11 @@ func _daily_missed(asked := false) -> void:
 		_live_over = true
 		Progress.daily_drop_live(daily_day)
 		DailyResults.send(daily_day)
+		Friends.publish(daily_day)
 	if not _daily_time_banked:
 		_daily_time_banked = true
 		Progress.daily_add_time(daily_day, play_time)      # (the last try's seconds: the card and the share show the day's)
+	Progress.daily_console(daily_day)
 	var sc := DailyScore.new()
 	sc.day = daily_day
 	modal = sc
@@ -5840,7 +6115,16 @@ func _daily_missed(asked := false) -> void:
 
 
 ## "How everyone did" for today's daily.
-func _stats_card() -> DailyStats:
+## What Stats opens: friends once there's one (FriendsCard; "Everyone" on it is DailyStats), else everyone.
+func _stats_card() -> Node:
+	if Friends.on() and Friends.count() > 0 and daily_day >= Daily.today():
+		var fc := FriendsCard.new()
+		fc.day = daily_day
+		fc.watch_pressed.connect(func(info: Dictionary):
+			var main := get_tree().get_first_node_in_group("main")
+			if main:
+				main.watch_from_friends(daily_day, info))
+		return fc
 	var st := DailyStats.new()
 	st.day = daily_day
 	return st
@@ -6068,6 +6352,7 @@ func _fail() -> void:
 		_live_over = true
 		Progress.daily_drop_live(daily_day)   # (nothing to come back to: the day's over)
 		DailyResults.send(daily_day)          # (the last try spent: a miss, for today's numbers)
+		Friends.publish(daily_day)
 	else:
 		_daily_keep()
 	if live and Daily.last_try(Progress.daily_record(daily_day)):

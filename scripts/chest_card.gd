@@ -223,3 +223,8 @@ func _draw() -> void:
 	if int(got.get("cashed", 0)) > 0 and _out >= _loot.size():
 		var cashed := int(got["cashed"])
 		_text("(bonus gas full: %d can%s cashed in)" % [cashed, "" if cashed == 1 else "s"], _row_at(_loot.size()) + Vector2(0, -20), 30, Color(1, 1, 1, 0.75), 6)
+
+
+## Sideways (PortraitHost): what's behind this card runs right out to the column's edges, so it fades there.
+func land_bleed() -> bool:
+	return true
